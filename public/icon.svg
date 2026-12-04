@@ -1,13 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1E88FF" />
-      <stop offset="100%" stop-color="#0E5FD8" />
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071B55"/>
+      <stop offset="1" stop-color="#0D4DA8"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#FFF0A6"/>
+      <stop offset="0.48" stop-color="#F5C34D"/>
+      <stop offset="1" stop-color="#C98212"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)" />
-  <path
-    d="M256 108L134 404h64l24-62h68l24 62h64L256 108zm-15 178l15-42 15 42h-30z"
-    fill="#FFFFFF"
-  />
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="22" y="22" width="468" height="468" rx="92" fill="none" stroke="url(#gold)" stroke-width="12"/>
+  <circle cx="256" cy="220" r="145" fill="#0B347D" stroke="#287CD0" stroke-width="8"/>
+  <path d="M151 346 247 110h54l-96 236z" fill="#FFFFFF"/>
+  <path d="M291 183h65v164h-65z" fill="url(#gold)"/>
+  <path d="M244 315h112v39H244z" fill="url(#gold)"/>
+  <path d="M256 70l15 22 26 4-19 18 5 26-27-13-27 13 5-26-19-18 26-4z" fill="url(#gold)"/>
+  <rect x="54" y="390" width="404" height="68" rx="20" fill="#061744" stroke="url(#gold)" stroke-width="5"/>
+  <text x="256" y="435" text-anchor="middle" font-family="Arial, sans-serif" font-size="43" font-weight="900" letter-spacing="1" fill="#FFFFFF">ALL IN ONE</text>
 </svg>
