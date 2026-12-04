@@ -1,0 +1,868 @@
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  Edit3,
+  Film,
+  Globe,
+  Lock,
+  MessageSquare,
+  MoreHorizontal,
+  Repeat2,
+  Send,
+  Share2,
+  ThumbsUp,
+  Trash2,
+} from 'lucide-react';
+import { POST_BG_OPTIONS, getVideoEmbedInfo } from '../lib/assets';
+import {
+  addPostComment,
+  deletePost,
+  deletePostComment,
+  loadChunkedVideoBlobUrl,
+  sharePost,
+  sharePostToFeed,
+  subscribePostComments,
+  subscribePostLikes,
+  togglePostLike,
+  updatePost,
+} from '../lib/firestoreService';
+import { TRANSLATIONS } from '../lib/i18n';
+import { formatRelativeTime } from '../lib/timeFormat';
+import {
+  SCHEMA_LIMITS,
+  type LanguageCode,
+  type Post,
+  type PostComment,
+  type PostVisibility,
+  type PublicProfile,
+} from '../types';
+import { Avatar, SafeImage } from './MediaPrimitives';
+
+interface PostCardProps {
+  post: Post;
+  currentUser: PublicProfile;
+  language: LanguageCode;
+  onOpenProfile: (uid: string) => void;
+}
+
+const VIDEO_PLAY_EVENT = 'allinone:video-play';
+
+function useAutoPauseVideo(
+  videoRef: RefObject<HTMLVideoElement | null>,
+  playerId: string,
+  enabled: boolean
+) {
+  useEffect(() => {
+    if (!enabled) return;
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+
+    const pauseIfPlaying = () => {
+      if (!videoEl.paused) {
+        videoEl.pause();
+      }
+    };
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              if (document.fullscreenElement) return;
+              for (const entry of entries) {
+                if (!entry.isIntersecting || entry.intersectionRatio < 0.4) {
+                  pauseIfPlaying();
+                }
+              }
+            },
+            {
+              rootMargin: '-64px 0px 0px 0px',
+              threshold: [0, 0.4],
+            }
+          )
+        : null;
+
+    observer?.observe(videoEl);
+
+    const handleOtherVideoPlay = (event: Event) => {
+      const activeId = (event as CustomEvent<string>).detail;
+      if (activeId !== playerId) {
+        pauseIfPlaying();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        pauseIfPlaying();
+      }
+    };
+
+    window.addEventListener(VIDEO_PLAY_EVENT, handleOtherVideoPlay);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener(VIDEO_PLAY_EVENT, handleOtherVideoPlay);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [videoRef, playerId, enabled]);
+}
+
+function DirectVideoPlayer({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const playerId = useId();
+  useAutoPauseVideo(videoRef, playerId, Boolean(src));
+
+  return (
+    <video
+      ref={videoRef}
+      src={src}
+      controls
+      playsInline
+      preload="metadata"
+      onPlay={() => {
+        window.dispatchEvent(new CustomEvent(VIDEO_PLAY_EVENT, { detail: playerId }));
+      }}
+      className="w-full max-h-[480px] bg-black"
+    />
+  );
+}
+
+function IframeVideoPlayer({
+  src,
+  title,
+  provider,
+}: {
+  src: string;
+  title: string;
+  provider?: 'youtube' | 'vimeo';
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const playerId = useId();
+
+  useEffect(() => {
+    const containerEl = containerRef.current;
+    if (!containerEl || !provider) return;
+
+    const pauseIframe = () => {
+      const targetWindow = iframeRef.current?.contentWindow;
+      if (!targetWindow) return;
+      if (provider === 'youtube') {
+        targetWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'pauseVideo', args: [] }),
+          '*'
+        );
+      } else if (provider === 'vimeo') {
+        targetWindow.postMessage(JSON.stringify({ method: 'pause' }), '*');
+      }
+    };
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              if (document.fullscreenElement) return;
+              for (const entry of entries) {
+                if (!entry.isIntersecting || entry.intersectionRatio < 0.4) {
+                  pauseIframe();
+                }
+              }
+            },
+            {
+              rootMargin: '-64px 0px 0px 0px',
+              threshold: [0, 0.4],
+            }
+          )
+        : null;
+
+    observer?.observe(containerEl);
+
+    const handleOtherVideoPlay = (event: Event) => {
+      const activeId = (event as CustomEvent<string>).detail;
+      if (activeId !== playerId) {
+        pauseIframe();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        pauseIframe();
+      }
+    };
+
+    window.addEventListener(VIDEO_PLAY_EVENT, handleOtherVideoPlay);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener(VIDEO_PLAY_EVENT, handleOtherVideoPlay);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [provider, playerId]);
+
+  return (
+    <div ref={containerRef} className="aspect-video w-full">
+      <iframe
+        ref={iframeRef}
+        src={src}
+        title={title}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+        className="w-full h-full border-0"
+      />
+    </div>
+  );
+}
+
+function ChunkedVideoPlayer({
+  uploadId,
+  loadingLabel,
+}: {
+  uploadId: string;
+  loadingLabel: string;
+}) {
+  const [blobUrl, setBlobUrl] = useState<string>('');
+  const [failed, setFailed] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const playerId = useId();
+
+  useAutoPauseVideo(videoRef, playerId, Boolean(blobUrl));
+
+  useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+    setBlobUrl('');
+    loadChunkedVideoBlobUrl(uploadId)
+      .then((url) => {
+        if (!cancelled) setBlobUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [uploadId]);
+
+  if (failed) {
+    return (
+      <div className="aspect-video w-full bg-slate-900 text-slate-400 flex flex-col items-center justify-center gap-2 text-xs">
+        <Film className="w-6 h-6" />
+        <span>Video unavailable</span>
+      </div>
+    );
+  }
+
+  if (!blobUrl) {
+    return (
+      <div className="aspect-video w-full bg-slate-950 text-slate-300 flex flex-col items-center justify-center gap-2 text-xs font-medium">
+        <Film className="w-6 h-6 text-[#1877F2]" />
+        <span>{loadingLabel}</span>
+      </div>
+    );
+  }
+
+  return (
+    <video
+      ref={videoRef}
+      src={blobUrl}
+      controls
+      playsInline
+      preload="metadata"
+      onPlay={() => {
+        window.dispatchEvent(new CustomEvent(VIDEO_PLAY_EVENT, { detail: playerId }));
+      }}
+      className="w-full max-h-[480px] bg-black"
+    />
+  );
+}
+
+export function PostCard({
+  post,
+  currentUser,
+  language,
+  onOpenProfile,
+}: PostCardProps) {
+  const t = TRANSLATIONS[language];
+  const shareMenuRef = useRef<HTMLDivElement>(null);
+
+  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
+  const [optimisticLike, setOptimisticLike] = useState<boolean | null>(null);
+  const [liking, setLiking] = useState(false);
+
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [comments, setComments] = useState<PostComment[]>([]);
+  const [commentText, setCommentText] = useState('');
+  const [sendingComment, setSendingComment] = useState(false);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editContent, setEditContent] = useState(post.content);
+  const [editVisibility, setEditVisibility] = useState<PostVisibility>(post.visibility);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<string>('');
+  const [actionError, setActionError] = useState('');
+
+  const isAuthor = post.authorId === currentUser.uid;
+  const isLiked = likedIds.has(currentUser.uid);
+  const effectiveLiked = optimisticLike !== null ? optimisticLike : isLiked;
+  const countDelta =
+    optimisticLike === null
+      ? 0
+      : optimisticLike === isLiked
+        ? 0
+        : optimisticLike
+          ? 1
+          : -1;
+  const displayLikesCount = Math.max(0, (post.likesCount || 0) + countDelta);
+
+  const hasMedia = Boolean(post.imageUrl || post.videoUrl);
+  const bgOption =
+    !hasMedia && post.bgStyle && post.bgStyle !== 'none'
+      ? POST_BG_OPTIONS.find((opt) => opt.id === post.bgStyle)
+      : undefined;
+  const isLargePlainStatus = !hasMedia && !bgOption && post.content.length <= 140;
+  const videoInfo = getVideoEmbedInfo(post.videoUrl);
+
+  useEffect(() => {
+    const unsub = subscribePostLikes(post.id, (ids) => {
+      setLikedIds(ids);
+      setOptimisticLike(null);
+    });
+    return () => unsub();
+  }, [post.id]);
+
+  useEffect(() => {
+    if (!commentsOpen) return;
+    const unsub = subscribePostComments(post.id, setComments);
+    return () => unsub();
+  }, [post.id, commentsOpen]);
+
+  useEffect(() => {
+    if (!shareMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (shareMenuRef.current && !shareMenuRef.current.contains(event.target as Node)) {
+        setShareMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [shareMenuOpen]);
+
+  const showShareStatus = (label: string) => {
+    setShareFeedback(label);
+    setTimeout(() => setShareFeedback(''), 2000);
+  };
+
+  const handleToggleLike = async () => {
+    if (liking) return;
+    setActionError('');
+    const nextLiked = !effectiveLiked;
+    setOptimisticLike(nextLiked);
+    setLiking(true);
+    try {
+      await togglePostLike(post, currentUser);
+    } catch (err) {
+      setOptimisticLike(null);
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to update reaction right now.'
+      );
+    } finally {
+      setLiking(false);
+    }
+  };
+
+  const handleAddComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!commentText.trim() || sendingComment) return;
+    setActionError('');
+    setSendingComment(true);
+    try {
+      await addPostComment(post, currentUser, commentText);
+      setCommentText('');
+    } catch (err) {
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to post comment right now.'
+      );
+    } finally {
+      setSendingComment(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if ((!editContent.trim() && !post.imageUrl && !post.videoUrl) || savingEdit) return;
+    setActionError('');
+    setSavingEdit(true);
+    try {
+      await updatePost(post.id, {
+        content: editContent,
+        imageUrl: post.imageUrl,
+        videoUrl: post.videoUrl || '',
+        bgStyle: post.bgStyle || 'none',
+        visibility: editVisibility,
+        feeling: post.feeling,
+        location: post.location,
+      });
+      setEditing(false);
+    } catch (err) {
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to update post right now.'
+      );
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleShareToFeed = async () => {
+    if (sharing) return;
+    setShareMenuOpen(false);
+    setActionError('');
+    setSharing(true);
+    try {
+      await sharePostToFeed(post, currentUser);
+      showShareStatus(t.sharedDone);
+    } catch (err) {
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to share post right now.'
+      );
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const handleCopyShare = async () => {
+    if (sharing) return;
+    setShareMenuOpen(false);
+    setActionError('');
+    setSharing(true);
+    try {
+      await sharePost(post);
+      const copyText = post.content
+        ? `${post.authorName}: ${post.content}`
+        : post.authorName;
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(copyText).catch(() => {});
+      }
+      showShareStatus(t.copiedDone);
+    } catch (err) {
+      setActionError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to copy post right now.'
+      );
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  return (
+    <article className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl overflow-visible">
+      {/* Header */}
+      <div className="p-4 flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => onOpenProfile(post.authorId)}
+            className="shrink-0 rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[#1877F2]"
+          >
+            <Avatar src={post.authorAvatar} name={post.authorName} size="md" />
+          </button>
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-1.5">
+              <button
+                type="button"
+                onClick={() => onOpenProfile(post.authorId)}
+                className="font-display font-bold text-base text-slate-900 dark:text-white hover:underline cursor-pointer truncate"
+              >
+                {post.authorName}
+              </button>
+              {post.contextType && post.contextType !== 'feed' && post.contextName && (
+                <span className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="truncate">{post.contextName}</span>
+                </span>
+              )}
+              {post.feeling && (
+                <span className="text-sm text-slate-500 dark:text-slate-400 truncate">
+                  · {post.feeling}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+              <span className="tabular-nums">
+                {formatRelativeTime(post.createdAt, language)}
+              </span>
+              {post.location && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate max-w-[160px]">{post.location}</span>
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                {post.visibility === 'public' ? (
+                  <Globe className="w-3.5 h-3.5" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5" />
+                )}
+                <span>{post.visibility === 'public' ? t.publicLabel : t.privateLabel}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {isAuthor && (
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen((prev) => !prev);
+                setConfirmDelete(false);
+              }}
+              aria-label="Post options"
+              className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center cursor-pointer"
+            >
+              <MoreHorizontal className="w-4 h-4" />
+            </button>
+
+            {menuOpen && (
+              <div className="absolute right-0 mt-1 w-44 bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg p-1.5 z-30">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditContent(post.content);
+                    setEditVisibility(post.visibility);
+                    setEditing(true);
+                    setMenuOpen(false);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>{t.edit}</span>
+                </button>
+
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{t.delete}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMenuOpen(false);
+                      await deletePost(post.id);
+                    }}
+                    className="w-full px-3 py-2 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-700 flex items-center gap-2 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{t.confirmDeletePost}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Body / Edit Form (Large Facebook-style Typography) */}
+      {editing ? (
+        <form onSubmit={handleSaveEdit} className="px-4 pb-4 space-y-3">
+          <textarea
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+            maxLength={SCHEMA_LIMITS.POST_CONTENT_MAX}
+            rows={3}
+            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-[17px] text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setEditVisibility((v) => (v === 'public' ? 'private' : 'public'))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 cursor-pointer"
+            >
+              {editVisibility === 'public' ? (
+                <Globe className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
+              <span>{editVisibility === 'public' ? t.publicLabel : t.privateLabel}</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit || (!editContent.trim() && !post.imageUrl && !post.videoUrl)}
+                className="px-4 py-1.5 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] disabled:opacity-50 cursor-pointer"
+              >
+                {t.save}
+              </button>
+            </div>
+          </div>
+        </form>
+      ) : (
+        post.content.trim() &&
+        (bgOption ? (
+          <div
+            className={`px-6 py-10 sm:py-12 flex items-center justify-center min-h-[210px] ${bgOption.className}`}
+          >
+            <p className="text-white text-2xl sm:text-[26px] font-display font-bold text-center whitespace-pre-wrap break-words leading-snug">
+              {post.content}
+            </p>
+          </div>
+        ) : (
+          <div className="px-4 pb-3.5">
+            <p
+              className={`text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words ${
+                isLargePlainStatus
+                  ? 'text-[22px] sm:text-[26px] font-normal leading-snug'
+                  : 'text-[17px] leading-relaxed'
+              }`}
+            >
+              {post.content}
+            </p>
+          </div>
+        ))
+      )}
+
+      {/* Photo */}
+      {post.imageUrl && (
+        <div className="bg-slate-100 dark:bg-slate-900 max-h-[520px] overflow-hidden border-y border-slate-100 dark:border-slate-800">
+          <SafeImage
+            src={post.imageUrl}
+            alt={post.content.slice(0, 80) || post.authorName}
+            className="w-full max-h-[520px] object-cover"
+          />
+        </div>
+      )}
+
+      {/* Video */}
+      {videoInfo && (
+        <div className="bg-black border-y border-slate-100 dark:border-slate-800 overflow-hidden">
+          {videoInfo.kind === 'iframe' ? (
+            <IframeVideoPlayer
+              src={videoInfo.src}
+              title={`Video by ${post.authorName}`}
+              provider={videoInfo.provider}
+            />
+          ) : videoInfo.kind === 'chunked' && videoInfo.uploadId ? (
+            <ChunkedVideoPlayer
+              uploadId={videoInfo.uploadId}
+              loadingLabel={t.loadingVideo}
+            />
+          ) : (
+            <DirectVideoPlayer src={videoInfo.src} />
+          )}
+        </div>
+      )}
+
+      {/* Counts Bar */}
+      <div className="px-4 py-2.5 flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
+        <span className="tabular-nums flex items-center gap-1.5">
+          {displayLikesCount > 0 && (
+            <span className="w-5 h-5 rounded-full bg-[#1877F2] text-white inline-flex items-center justify-center">
+              <ThumbsUp className="w-3 h-3 fill-white" />
+            </span>
+          )}
+          <span>
+            {displayLikesCount} {t.likesCount}
+          </span>
+        </span>
+        <div className="flex items-center gap-2.5 tabular-nums">
+          <button
+            type="button"
+            onClick={() => setCommentsOpen((prev) => !prev)}
+            className="hover:underline cursor-pointer"
+          >
+            {post.commentsCount} {t.commentsCount}
+          </button>
+          <span aria-hidden="true">·</span>
+          <span>
+            {post.sharesCount} {t.sharesCount}
+          </span>
+        </div>
+      </div>
+
+      {/* Inline Action Error */}
+      {actionError && (
+        <div className="mx-4 mb-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 text-xs font-medium text-red-600 dark:text-red-400">
+          {actionError}
+        </div>
+      )}
+
+      {/* Action Buttons */}
+      <div className="mx-4 py-1 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-1">
+        <button
+          type="button"
+          onClick={handleToggleLike}
+          disabled={liking}
+          className={`py-2.5 rounded-lg text-[15px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            effectiveLiked
+              ? 'text-[#1877F2] bg-[#1877F2]/10'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <ThumbsUp className={`w-4 h-4 ${effectiveLiked ? 'fill-[#1877F2]' : ''}`} />
+          <span>{effectiveLiked ? t.liked : t.like}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCommentsOpen((prev) => !prev)}
+          className={`py-2.5 rounded-lg text-[15px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+            commentsOpen
+              ? 'text-[#1877F2] bg-[#1877F2]/8'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <MessageSquare className="w-4 h-4" />
+          <span>{t.comment}</span>
+        </button>
+
+        <div className="relative" ref={shareMenuRef}>
+          <button
+            type="button"
+            onClick={() => setShareMenuOpen((prev) => !prev)}
+            disabled={sharing}
+            className="w-full py-2.5 rounded-lg text-[15px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            {shareFeedback ? (
+              <Check className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <Share2 className="w-4 h-4" />
+            )}
+            <span>{shareFeedback || t.share}</span>
+          </button>
+
+          {shareMenuOpen && (
+            <div className="absolute right-0 bottom-full mb-1.5 w-48 bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg p-1.5 z-30">
+              <button
+                type="button"
+                onClick={handleShareToFeed}
+                className="w-full px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer text-left"
+              >
+                <Repeat2 className="w-4 h-4 text-[#1877F2]" />
+                <span>{t.shareToFeed}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyShare}
+                className="w-full px-3 py-2 rounded-lg text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer text-left"
+              >
+                <Copy className="w-4 h-4 text-slate-500" />
+                <span>{t.copyPostText}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Comments Section */}
+      {commentsOpen && (
+        <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 rounded-b-xl space-y-3">
+          <form onSubmit={handleAddComment} className="flex items-center gap-2.5">
+            <Avatar src={currentUser.avatarUrl} name={currentUser.displayName} size="xs" />
+            <input
+              type="text"
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              maxLength={SCHEMA_LIMITS.COMMENT_MAX}
+              placeholder={t.writeComment}
+              className="flex-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2 text-[15px] text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+            />
+            <button
+              type="submit"
+              disabled={!commentText.trim() || sendingComment}
+              aria-label={t.send}
+              className="w-9 h-9 rounded-full bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-50 text-white flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
+
+          {comments.length > 0 && (
+            <div className="space-y-2.5">
+              {comments.map((c) => (
+                <div key={c.id} className="flex items-start gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfile(c.authorId)}
+                    className="shrink-0 cursor-pointer"
+                  >
+                    <Avatar src={c.authorAvatar} name={c.authorName} size="xs" />
+                  </button>
+                  <div className="flex-1 min-w-0">
+                    <div className="inline-block rounded-2xl bg-[#F0F2F5] dark:bg-slate-800 px-3.5 py-2 max-w-full">
+                      <button
+                        type="button"
+                        onClick={() => onOpenProfile(c.authorId)}
+                        className="text-[13px] font-bold text-slate-900 dark:text-white hover:underline block cursor-pointer"
+                      >
+                        {c.authorName}
+                      </button>
+                      <p className="text-[15px] text-slate-800 dark:text-slate-100 break-words leading-snug">
+                        {c.text}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 px-2 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="tabular-nums">
+                        {formatRelativeTime(c.createdAt, language)}
+                      </span>
+                      {(c.authorId === currentUser.uid || isAuthor) && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await deletePostComment(post.id, c.id);
+                            } catch (err) {
+                              setActionError(
+                                err instanceof Error && err.message
+                                  ? err.message
+                                  : 'Unable to delete comment.'
+                              );
+                            }
+                          }}
+                          className="hover:text-red-600 cursor-pointer"
+                        >
+                          {t.delete}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}

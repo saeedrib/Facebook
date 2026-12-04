@@ -1,0 +1,935 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  Flag,
+  Home,
+  Layers,
+  MessageCircle,
+  Search,
+  Shield,
+  User as UserIcon,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { AdminDashboard } from './components/AdminDashboard';
+import { AuthLanding } from './components/AuthLanding';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { FriendsView } from './components/FriendsView';
+import { GroupsView } from './components/GroupsView';
+import { Avatar } from './components/MediaPrimitives';
+import { MessagesView } from './components/MessagesView';
+import { PagesView } from './components/PagesView';
+import { PostCard } from './components/PostCard';
+import { PostComposer } from './components/PostComposer';
+import { ProfileView } from './components/ProfileView';
+import { OfflineIndicator } from './components/PWAControls';
+import { StoriesReel } from './components/StoriesReel';
+import { TopNav } from './components/TopNav';
+import { isDarkHexColor } from './lib/assets';
+import {
+  BackNavigationProvider,
+  INITIAL_ROUTE,
+  useBackNavigation,
+} from './lib/BackNavigationContext';
+import { auth, googleProvider } from './lib/firebase';
+import {
+  acceptFriendRequest,
+  createPost,
+  createStory,
+  deleteStory,
+  ensureUserAccountDocs,
+  isAdminAccount,
+  markAllNotificationsRead,
+  markNotificationRead,
+  removeFriendship,
+  sendFriendRequest,
+  subscribeConversations,
+  subscribeFeedPosts,
+  subscribeFriendships,
+  subscribeGroups,
+  subscribeNotifications,
+  subscribePages,
+  subscribePublicProfiles,
+  subscribeStories,
+  updatePublicProfile,
+  updateUserLanguage,
+} from './lib/firestoreService';
+import { TRANSLATIONS } from './lib/i18n';
+import type {
+  AppNotification,
+  Conversation,
+  Friendship,
+  LanguageCode,
+  NavTab,
+  Post,
+  PublicProfile,
+  SocialGroup,
+  SocialPage,
+  Story,
+} from './types';
+
+function AllInOneApp() {
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [currentProfile, setCurrentProfile] = useState<PublicProfile | null>(null);
+  const [language, setLanguage] = useState<LanguageCode>('ha');
+  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const { route, canGoBack, navigate, resetRoute, goBack } = useBackNavigation();
+  const activeTab = route.tab;
+  const viewedProfileUid = route.profileUid;
+  const selectedPeerUid = route.peerUid;
+  const selectedPageId = route.pageId;
+  const selectedGroupId = route.groupId;
+
+  const [profiles, setProfiles] = useState<PublicProfile[]>([]);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [stories, setStories] = useState<Story[]>([]);
+  const [pages, setPages] = useState<SocialPage[]>([]);
+  const [groups, setGroups] = useState<SocialGroup[]>([]);
+  const [friendships, setFriendships] = useState<Friendship[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [feedLoaded, setFeedLoaded] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [feedFilter, setFeedFilter] = useState<'all' | 'photos' | 'mine'>('all');
+
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const isFirstAuthCheckRef = useRef(true);
+  const prevAuthUidRef = useRef<string | null>(null);
+  const t = TRANSLATIONS[language];
+
+  const customBgColor = currentProfile?.bgColor || '#F0F2F5';
+  const effectiveDarkMode = darkMode || isDarkHexColor(customBgColor);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (effectiveDarkMode) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [effectiveDarkMode]);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      const wasFirstCheck = isFirstAuthCheckRef.current;
+      const prevUid = prevAuthUidRef.current;
+      isFirstAuthCheckRef.current = false;
+      prevAuthUidRef.current = user?.uid ?? null;
+
+      setFirebaseUser(user);
+      if (!user) {
+        setCurrentProfile(null);
+        setProfiles([]);
+        setPosts([]);
+        setStories([]);
+        setPages([]);
+        setGroups([]);
+        setFriendships([]);
+        setConversations([]);
+        setNotifications([]);
+        setFeedLoaded(false);
+        resetRoute(INITIAL_ROUTE);
+        setAuthReady(true);
+        return;
+      }
+
+      if (!wasFirstCheck && prevUid === null) {
+        resetRoute(INITIAL_ROUTE);
+      }
+
+      try {
+        const { profile, priv } = await ensureUserAccountDocs(user, language);
+        setCurrentProfile(profile);
+        setLanguage(priv.language);
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Unable to load profile.');
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return () => unsub();
+  }, [resetRoute]);
+
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !currentProfile) return;
+
+    const unsubProfiles = subscribePublicProfiles((list) => {
+      setProfiles(list);
+      const mine = list.find((p) => p.uid === firebaseUser.uid);
+      if (mine) setCurrentProfile(mine);
+    });
+    const unsubPosts = subscribeFeedPosts(firebaseUser.uid, (list) => {
+      setPosts(list);
+      setFeedLoaded(true);
+    });
+    const unsubStories = subscribeStories(setStories);
+    const unsubPages = subscribePages(setPages);
+    const unsubGroups = subscribeGroups(firebaseUser.uid, setGroups);
+    const unsubFriendships = subscribeFriendships(firebaseUser.uid, setFriendships);
+    const unsubConversations = subscribeConversations(firebaseUser.uid, setConversations);
+    const unsubNotifications = subscribeNotifications(firebaseUser.uid, setNotifications);
+
+    return () => {
+      unsubProfiles();
+      unsubPosts();
+      unsubStories();
+      unsubPages();
+      unsubGroups();
+      unsubFriendships();
+      unsubConversations();
+      unsubNotifications();
+    };
+  }, [authReady, firebaseUser, currentProfile?.uid]);
+
+  const handleGoogleSignIn = async () => {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Google Sign-In failed. Please try again.'
+      );
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    resetRoute(INITIAL_ROUTE);
+  };
+
+  const handleLanguageChange = async (nextLang: LanguageCode) => {
+    setLanguage(nextLang);
+    if (firebaseUser) {
+      await updateUserLanguage(firebaseUser.uid, nextLang);
+    }
+  };
+
+  const handleSelectTab = (tab: NavTab) => {
+    navigate({
+      tab,
+      profileUid: tab === 'profile' ? currentProfile?.uid || null : null,
+      peerUid: null,
+      pageId: null,
+      groupId: null,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenProfile = (uid: string) => {
+    navigate({
+      tab: 'profile',
+      profileUid: uid,
+      peerUid: null,
+      pageId: null,
+      groupId: null,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartMessage = async (peerUid: string) => {
+    navigate({
+      tab: 'messages',
+      profileUid: null,
+      peerUid,
+      pageId: null,
+      groupId: null,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectPeerUid = (peerUid: string | null) => {
+    if (peerUid === null) {
+      goBack({
+        tab: 'messages',
+        profileUid: null,
+        peerUid: null,
+        pageId: null,
+        groupId: null,
+      });
+    } else {
+      navigate({
+        tab: 'messages',
+        profileUid: null,
+        peerUid,
+        pageId: null,
+        groupId: null,
+      });
+    }
+  };
+
+  const handleSelectPageId = (pageId: string | null) => {
+    if (pageId === null) {
+      goBack({
+        tab: 'pages',
+        profileUid: null,
+        peerUid: null,
+        pageId: null,
+        groupId: null,
+      });
+    } else {
+      navigate({
+        tab: 'pages',
+        profileUid: null,
+        peerUid: null,
+        pageId,
+        groupId: null,
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleSelectGroupId = (groupId: string | null) => {
+    if (groupId === null) {
+      goBack({
+        tab: 'groups',
+        profileUid: null,
+        peerUid: null,
+        pageId: null,
+        groupId: null,
+      });
+    } else {
+      navigate({
+        tab: 'groups',
+        profileUid: null,
+        peerUid: null,
+        pageId: null,
+        groupId,
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleOpenComposer = () => {
+    navigate(INITIAL_ROUTE);
+    setTimeout(() => {
+      composerRef.current?.focus();
+      composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+
+  const pendingIncoming = useMemo(() => {
+    if (!currentProfile) return [];
+    return friendships.filter(
+      (f) => f.status === 'pending' && f.recipientId === currentProfile.uid
+    );
+  }, [friendships, currentProfile]);
+
+  const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return posts.filter((post) => {
+      if (feedFilter === 'photos' && !post.imageUrl && !post.videoUrl) return false;
+      if (feedFilter === 'mine' && post.authorId !== currentProfile?.uid) return false;
+      if (!q) return true;
+      return (
+        post.content.toLowerCase().includes(q) ||
+        post.authorName.toLowerCase().includes(q) ||
+        post.location.toLowerCase().includes(q)
+      );
+    });
+  }, [posts, feedFilter, searchQuery, currentProfile?.uid]);
+
+  const otherMembers = useMemo(() => {
+    if (!currentProfile) return [];
+    return profiles.filter((p) => p.uid !== currentProfile.uid);
+  }, [profiles, currentProfile]);
+
+  const relationSet = useMemo(() => {
+    if (!currentProfile) return new Set<string>();
+    const set = new Set<string>();
+    for (const f of friendships) {
+      const other = f.participants.find((id) => id !== currentProfile.uid);
+      if (other) set.add(other);
+    }
+    return set;
+  }, [friendships, currentProfile]);
+
+  const suggestedPeople = useMemo(() => {
+    return otherMembers.filter((p) => !relationSet.has(p.uid)).slice(0, 4);
+  }, [otherMembers, relationSet]);
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F0F2F5] dark:bg-[#0F1419] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-11 h-11 rounded-xl bg-[#1877F2] text-white font-display font-extrabold text-xl flex items-center justify-center">
+            A
+          </div>
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+            All In One
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!firebaseUser || !currentProfile) {
+    return (
+      <>
+        <AuthLanding
+          language={language}
+          onToggleLanguage={handleLanguageChange}
+          onGoogleSignIn={handleGoogleSignIn}
+          isSigningIn={signingIn}
+          authError={authError}
+        />
+        <OfflineIndicator language={language} />
+      </>
+    );
+  }
+
+  const isAdmin = isAdminAccount(firebaseUser);
+  const canChangePassword = firebaseUser.providerData.some(
+    (p) => p.providerId === 'password'
+  );
+  const profileMap = new Map(profiles.map((p) => [p.uid, p]));
+  const viewedProfile =
+    (viewedProfileUid ? profileMap.get(viewedProfileUid) : undefined) || currentProfile;
+
+  const activeCanvasBg = darkMode ? '#0F1419' : customBgColor;
+
+  const handleToggleDarkMode = () => {
+    if (effectiveDarkMode) {
+      setDarkMode(false);
+      if (isDarkHexColor(currentProfile.bgColor)) {
+        updatePublicProfile(currentProfile.uid, {
+          firstName: currentProfile.firstName,
+          lastName: currentProfile.lastName,
+          displayName: currentProfile.displayName,
+          handle: currentProfile.handle,
+          bio: currentProfile.bio,
+          location: currentProfile.location,
+          workplace: currentProfile.workplace,
+          gender: currentProfile.gender,
+          bgColor: '#F0F2F5',
+          avatarUrl: currentProfile.avatarUrl,
+          coverUrl: currentProfile.coverUrl,
+        }).catch(() => {});
+      }
+    } else {
+      setDarkMode(true);
+    }
+  };
+
+  return (
+    <div
+      className="min-h-screen text-slate-900 dark:text-slate-100 transition-colors"
+      style={{ backgroundColor: activeCanvasBg }}
+    >
+      <TopNav
+        profile={currentProfile}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onOpenComposer={handleOpenComposer}
+        notifications={notifications}
+        onMarkNotificationRead={markNotificationRead}
+        onMarkAllRead={() => markAllNotificationsRead(notifications)}
+        pendingRequestsCount={pendingIncoming.length}
+        isAdmin={isAdmin}
+        language={language}
+        onToggleLanguage={handleLanguageChange}
+        darkMode={effectiveDarkMode}
+        onToggleDarkMode={handleToggleDarkMode}
+        onSignOut={handleSignOut}
+      />
+
+      <main className="max-w-[1360px] mx-auto px-4 sm:px-6 py-6">
+        {activeTab === 'feed' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Sidebar */}
+            <aside className="hidden lg:block lg:col-span-3 sticky top-22 space-y-5">
+              <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => handleOpenProfile(currentProfile.uid)}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-3 text-left cursor-pointer"
+                >
+                  <Avatar
+                    src={currentProfile.avatarUrl}
+                    name={currentProfile.displayName}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {currentProfile.displayName}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      @{currentProfile.handle}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('feed')}
+                  className="w-full px-3 py-2.5 rounded-lg bg-[#1877F2]/8 text-[#1877F2] text-sm font-semibold flex items-center gap-3 cursor-pointer"
+                >
+                  <Home className="w-4 h-4 shrink-0" />
+                  <span>{t.navHome}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('friends')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Users className="w-4 h-4 shrink-0 text-[#1877F2]" />
+                    <span>{t.navFriends}</span>
+                  </span>
+                  {pendingIncoming.length > 0 && (
+                    <span className="text-xs font-bold text-[#1877F2] tabular-nums">
+                      {pendingIncoming.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('pages')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Flag className="w-4 h-4 shrink-0 text-[#1877F2]" />
+                    <span>{t.navPages}</span>
+                  </span>
+                  {pages.length > 0 && (
+                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                      {pages.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('groups')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Layers className="w-4 h-4 shrink-0 text-[#1877F2]" />
+                    <span>{t.navGroups}</span>
+                  </span>
+                  {groups.length > 0 && (
+                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                      {groups.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('messages')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center gap-3 cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0 text-[#1877F2]" />
+                  <span>{t.navMessages}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenProfile(currentProfile.uid)}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center gap-3 cursor-pointer"
+                >
+                  <UserIcon className="w-4 h-4 shrink-0 text-[#1877F2]" />
+                  <span>{t.navProfile}</span>
+                </button>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab('admin')}
+                    className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center gap-3 cursor-pointer"
+                  >
+                    <Shield className="w-4 h-4 shrink-0 text-[#1877F2]" />
+                    <span>{t.navAdmin}</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Search & Filter */}
+              <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t.searchPlaceholder}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  {([
+                    { id: 'all', label: t.filterAll },
+                    { id: 'photos', label: t.filterPhotos },
+                    { id: 'mine', label: t.filterMine },
+                  ] as const).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setFeedFilter(item.id)}
+                      className={`px-3 py-2 rounded-lg text-left text-xs font-semibold transition-colors cursor-pointer ${
+                        feedFilter === item.id
+                          ? 'bg-[#1877F2] text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </aside>
+
+            {/* Center Feed */}
+            <section className="lg:col-span-6 space-y-4">
+              {/* Mobile Search & Filter Bar */}
+              <div className="lg:hidden bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2.5">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t.searchPlaceholder}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                  />
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg">
+                  {([
+                    { id: 'all', label: t.filterAll },
+                    { id: 'photos', label: t.filterPhotos },
+                    { id: 'mine', label: t.filterMine },
+                  ] as const).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setFeedFilter(item.id)}
+                      className={`flex-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        feedFilter === item.id
+                          ? 'bg-white dark:bg-[#181F29] text-slate-900 dark:text-white'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <StoriesReel
+                stories={stories}
+                currentUser={currentProfile}
+                language={language}
+                onCreateStory={(payload) => createStory(currentProfile, payload)}
+                onDeleteStory={deleteStory}
+              />
+
+              <PostComposer
+                profile={currentProfile}
+                language={language}
+                onSubmitPost={(payload) => createPost(currentProfile, payload)}
+                inputRef={composerRef}
+              />
+
+              {!feedLoaded ? (
+                <div className="space-y-4">
+                  {[1, 2].map((n) => (
+                    <div
+                      key={n}
+                      className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-800" />
+                        <div className="space-y-1.5 flex-1">
+                          <div className="h-3.5 w-36 bg-slate-200 dark:bg-slate-800 rounded" />
+                          <div className="h-3 w-24 bg-slate-100 dark:bg-slate-800/60 rounded" />
+                        </div>
+                      </div>
+                      <div className="h-16 bg-slate-100 dark:bg-slate-800/60 rounded-lg" />
+                    </div>
+                  ))}
+                </div>
+              ) : filteredPosts.length === 0 ? (
+                <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-3">
+                  <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
+                    {t.noPostsYet}
+                  </p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {t.emptyFeedHint}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setFeedFilter('all');
+                      composerRef.current?.focus();
+                    }}
+                    className="px-4 py-2 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] cursor-pointer"
+                  >
+                    {t.createPostCta}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {filteredPosts.map((post) => (
+                    <PostCard
+                      key={post.id}
+                      post={post}
+                      currentUser={currentProfile}
+                      language={language}
+                      onOpenProfile={handleOpenProfile}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Right Sidebar */}
+            <aside className="hidden lg:block lg:col-span-3 sticky top-22 space-y-5">
+              {/* Incoming Friend Requests */}
+              {pendingIncoming.length > 0 && (
+                <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                      {t.friendRequests}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('friends')}
+                      className="text-xs font-medium text-[#1877F2] hover:underline cursor-pointer"
+                    >
+                      {t.navFriends}
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    {pendingIncoming.slice(0, 3).map((req) => {
+                      const sender = profileMap.get(req.requesterId);
+                      if (!sender) return null;
+                      return (
+                        <div key={req.id} className="space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenProfile(sender.uid)}
+                            className="flex items-center gap-2.5 text-left cursor-pointer"
+                          >
+                            <Avatar
+                              src={sender.avatarUrl}
+                              name={sender.displayName}
+                              size="sm"
+                            />
+                            <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                              {sender.displayName}
+                            </span>
+                          </button>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => acceptFriendRequest(req, currentProfile)}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] cursor-pointer"
+                            >
+                              {t.accept}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeFriendship(req.id)}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+                            >
+                              {t.decline}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Suggested People */}
+              {suggestedPeople.length > 0 && (
+                <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                  <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                    {t.discoverPeople}
+                  </h2>
+                  <div className="space-y-3">
+                    {suggestedPeople.map((person) => (
+                      <div
+                        key={person.uid}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleOpenProfile(person.uid)}
+                          className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+                        >
+                          <Avatar
+                            src={person.avatarUrl}
+                            name={person.displayName}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                              {person.displayName}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {person.location || `@${person.handle}`}
+                            </p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sendFriendRequest(currentProfile, person.uid)}
+                          aria-label={t.addFriend}
+                          className="w-8 h-8 rounded-lg bg-[#1877F2]/10 hover:bg-[#1877F2]/20 text-[#1877F2] flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <UserPlus className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Community Contacts */}
+              <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+                <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                  {t.contactsTitle}
+                </h2>
+                {otherMembers.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {language === 'ha'
+                      ? 'Da zarar abokai sun shiga All In One, za ka iya tattaunawa da su kai tsaye anan.'
+                      : 'As community members join All In One, you can message them directly here.'}
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    {otherMembers.slice(0, 8).map((member) => (
+                      <button
+                        key={member.uid}
+                        type="button"
+                        onClick={() => handleStartMessage(member.uid)}
+                        className="w-full px-2 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 text-left cursor-pointer"
+                      >
+                        <Avatar
+                          src={member.avatarUrl}
+                          name={member.displayName}
+                          size="xs"
+                        />
+                        <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate flex-1">
+                          {member.displayName}
+                        </span>
+                        <MessageCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {activeTab === 'friends' && (
+          <FriendsView
+            currentUser={currentProfile}
+            profiles={profiles}
+            friendships={friendships}
+            language={language}
+            onSendRequest={(targetUid) => sendFriendRequest(currentProfile, targetUid)}
+            onAcceptRequest={(req) => acceptFriendRequest(req, currentProfile)}
+            onRemoveFriendship={removeFriendship}
+            onStartMessage={handleStartMessage}
+            onOpenProfile={handleOpenProfile}
+          />
+        )}
+
+        {activeTab === 'pages' && (
+          <PagesView
+            currentUser={currentProfile}
+            pages={pages}
+            posts={posts}
+            selectedPageId={selectedPageId}
+            onSelectPageId={handleSelectPageId}
+            language={language}
+            onOpenProfile={handleOpenProfile}
+          />
+        )}
+
+        {activeTab === 'groups' && (
+          <GroupsView
+            currentUser={currentProfile}
+            groups={groups}
+            posts={posts}
+            selectedGroupId={selectedGroupId}
+            onSelectGroupId={handleSelectGroupId}
+            language={language}
+            onOpenProfile={handleOpenProfile}
+          />
+        )}
+
+        {activeTab === 'messages' && (
+          <MessagesView
+            currentUser={currentProfile}
+            profiles={profiles}
+            conversations={conversations}
+            selectedPeerUid={selectedPeerUid}
+            onSelectPeerUid={handleSelectPeerUid}
+            language={language}
+            onOpenProfile={handleOpenProfile}
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <ProfileView
+            viewedProfile={viewedProfile}
+            currentUser={currentProfile}
+            posts={posts}
+            profiles={profiles}
+            friendships={friendships}
+            language={language}
+            canChangePassword={canChangePassword}
+            canGoBack={canGoBack}
+            onBack={() => goBack(INITIAL_ROUTE)}
+            onUpdateProfile={(updates) => updatePublicProfile(currentProfile.uid, updates)}
+            onSendFriendRequest={(targetUid) =>
+              sendFriendRequest(currentProfile, targetUid)
+            }
+            onAcceptFriendRequest={(req) => acceptFriendRequest(req, currentProfile)}
+            onStartMessage={handleStartMessage}
+            onOpenProfile={handleOpenProfile}
+          />
+        )}
+
+        {activeTab === 'admin' && isAdmin && (
+          <AdminDashboard
+            currentUser={currentProfile}
+            posts={posts}
+            stories={stories}
+            pagesCount={pages.length}
+            groupsCount={groups.length}
+            language={language}
+            onOpenProfile={handleOpenProfile}
+          />
+        )}
+      </main>
+      <OfflineIndicator language={language} />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <BackNavigationProvider>
+        <AllInOneApp />
+      </BackNavigationProvider>
+    </ErrorBoundary>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "All In One",
+  "description": "All In One — Dandalin sada zumunta na zamani don raba labarai, hotuna, abota, da saƙonni.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
