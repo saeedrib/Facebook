@@ -34,6 +34,13 @@ import {
   type Friendship,
   type GenderOption,
   type LanguageCode,
+  type MarketListing,
+  type MarketListingKind,
+  type MarketListingStatus,
+  type OpportunityItem,
+  type OpportunityKind,
+  type OpportunityStatus,
+  type PollVote,
   type Post,
   type PostBgStyle,
   type PostComment,
@@ -80,6 +87,15 @@ function sanitizeUrl(
     trimmed.length <= maxLen
   ) {
     return trimmed;
+  }
+  return '';
+}
+
+function sanitizeWebUrl(url: string | undefined | null): string {
+  const trimmed = (url ?? '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return trimmed.slice(0, SCHEMA_LIMITS.URL_MAX);
   }
   return '';
 }
@@ -322,6 +338,7 @@ export async function registerWithPhoneAndProfile(payload: {
       gender: payload.gender,
       bgColor: '#F0F2F5',
       isPublic: true,
+      isVerified: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -433,6 +450,7 @@ export async function ensureUserAccountDocs(
       gender: 'unspecified' as GenderOption,
       bgColor: '#F0F2F5',
       isPublic: true,
+      isVerified: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -460,6 +478,7 @@ export async function ensureUserAccountDocs(
       gender: raw.gender || 'unspecified',
       bgColor: sanitizeBgColor(raw.bgColor),
       isPublic: raw.isPublic ?? true,
+      isVerified: Boolean(raw.isVerified),
       createdAt: raw.createdAt ?? null,
       updatedAt: raw.updatedAt ?? null,
     };
@@ -523,6 +542,7 @@ export function subscribePublicProfiles(
           gender: raw.gender || 'unspecified',
           bgColor: sanitizeBgColor(raw.bgColor),
           isPublic: raw.isPublic ?? true,
+          isVerified: Boolean(raw.isVerified),
           createdAt: raw.createdAt ?? null,
           updatedAt: raw.updatedAt ?? null,
         } as PublicProfile;
@@ -541,7 +561,13 @@ export function subscribeAllProfilesForAdmin(
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((d) => d.data() as PublicProfile);
+      const list = snap.docs.map((d) => {
+        const raw = d.data() as PublicProfile;
+        return {
+          ...raw,
+          isVerified: Boolean(raw.isVerified),
+        };
+      });
       list.sort((a, b) => {
         const ta = a.createdAt?.toMillis() ?? 0;
         const tb = b.createdAt?.toMillis() ?? 0;
@@ -574,6 +600,20 @@ export async function setProfileVisibility(
   try {
     await updateDoc(doc(db, 'profiles', uid), {
       isPublic,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `profiles/${uid}`);
+  }
+}
+
+export async function setProfileVerified(
+  uid: string,
+  isVerified: boolean
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'profiles', uid), {
+      isVerified,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -872,6 +912,48 @@ export function subscribePostLikes(
   );
 }
 
+export function subscribePollVotes(
+  postId: string,
+  onData: (votes: PollVote[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'posts', postId, 'pollVotes'), where('postId', '==', postId));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as PollVote));
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, `posts/${postId}/pollVotes`)
+  );
+}
+
+export async function castPollVote(
+  postId: string,
+  userId: string,
+  optionIndex: number
+): Promise<void> {
+  const cleanIndex = Math.max(0, Math.min(3, Math.floor(optionIndex)));
+  const voteRef = doc(db, 'posts', postId, 'pollVotes', userId);
+  try {
+    const existingSnap = await getDoc(voteRef);
+    if (existingSnap.exists()) {
+      await updateDoc(voteRef, {
+        optionIndex: cleanIndex,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(voteRef, {
+        userId,
+        postId,
+        optionIndex: cleanIndex,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `posts/${postId}/pollVotes/${userId}`);
+  }
+}
+
 export async function createPost(
   profile: PublicProfile,
   payload: {
@@ -885,15 +967,21 @@ export async function createPost(
     contextName?: string;
     feeling?: string;
     location?: string;
+    pollOptions?: string[];
   }
 ): Promise<void> {
   const content = clampText(payload.content, SCHEMA_LIMITS.POST_CONTENT_MAX);
   const imageUrl = sanitizeUrl(payload.imageUrl, SCHEMA_LIMITS.POST_IMAGE_MAX);
   const videoUrl = sanitizeVideoUrl(payload.videoUrl);
+  const cleanPollOptions = (payload.pollOptions ?? [])
+    .map((o) => clampText(o, SCHEMA_LIMITS.POLL_OPTION_MAX))
+    .filter(Boolean)
+    .slice(0, 4);
+  const hasValidPoll = cleanPollOptions.length >= 2 && !imageUrl && !videoUrl;
   if (!content && !imageUrl && !videoUrl) return;
 
   const bgStyle: PostBgStyle =
-    !imageUrl && !videoUrl && payload.bgStyle ? payload.bgStyle : 'none';
+    !imageUrl && !videoUrl && !hasValidPoll && payload.bgStyle ? payload.bgStyle : 'none';
 
   const ref = doc(collection(db, 'posts'));
   try {
@@ -915,6 +1003,7 @@ export async function createPost(
       likesCount: 0,
       commentsCount: 0,
       sharesCount: 0,
+      ...(hasValidPoll ? { pollOptions: cleanPollOptions } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1535,5 +1624,194 @@ export async function markAllNotificationsRead(notifications: AppNotification[])
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, 'notifications');
+  }
+}
+
+export function subscribeMarketListings(
+  onData: (listings: MarketListing[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'marketListings'),
+    where('kind', 'in', ['product', 'service']),
+    limit(120)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as MarketListing);
+      list.sort((a, b) => {
+        const ta = a.createdAt?.toMillis() ?? Date.now();
+        const tb = b.createdAt?.toMillis() ?? Date.now();
+        return tb - ta;
+      });
+      onData(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, 'marketListings')
+  );
+}
+
+export async function createMarketListing(
+  seller: PublicProfile,
+  payload: {
+    kind: MarketListingKind;
+    title: string;
+    category: string;
+    priceLabel: string;
+    location: string;
+    description: string;
+    imageUrl?: string;
+    contactPhone?: string;
+  }
+): Promise<string> {
+  const title = clampText(payload.title, SCHEMA_LIMITS.LISTING_TITLE_MAX);
+  const category = clampText(payload.category, SCHEMA_LIMITS.CATEGORY_MAX);
+  const priceLabel = clampText(payload.priceLabel, SCHEMA_LIMITS.LISTING_PRICE_MAX);
+  const location = clampText(payload.location, SCHEMA_LIMITS.LOCATION_MAX);
+  if (title.length < 2 || category.length < 2 || !priceLabel || location.length < 2) {
+    throw new Error('Please fill title, category, price, and location.');
+  }
+
+  const ref = doc(collection(db, 'marketListings'));
+  try {
+    await setDoc(ref, {
+      id: ref.id,
+      sellerId: seller.uid,
+      sellerName: clampText(seller.displayName, SCHEMA_LIMITS.DISPLAY_NAME_MAX) || 'Member',
+      sellerAvatar: sanitizeUrl(seller.avatarUrl, SCHEMA_LIMITS.AVATAR_URL_MAX),
+      kind: payload.kind,
+      title,
+      category,
+      priceLabel,
+      location,
+      description: clampText(payload.description, SCHEMA_LIMITS.LISTING_DESCRIPTION_MAX),
+      imageUrl: sanitizeUrl(payload.imageUrl, SCHEMA_LIMITS.POST_IMAGE_MAX),
+      contactPhone: normalizePhoneNumber(payload.contactPhone || ''),
+      status: 'active',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `marketListings/${ref.id}`);
+  }
+}
+
+export async function updateMarketListingStatus(
+  listingId: string,
+  status: MarketListingStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'marketListings', listingId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `marketListings/${listingId}`);
+  }
+}
+
+export async function deleteMarketListing(listingId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'marketListings', listingId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `marketListings/${listingId}`);
+  }
+}
+
+export function subscribeOpportunities(
+  onData: (items: OpportunityItem[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'opportunities'),
+    where('kind', 'in', ['job', 'event']),
+    limit(120)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as OpportunityItem);
+      list.sort((a, b) => {
+        const ta = a.createdAt?.toMillis() ?? Date.now();
+        const tb = b.createdAt?.toMillis() ?? Date.now();
+        return tb - ta;
+      });
+      onData(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, 'opportunities')
+  );
+}
+
+export async function createOpportunity(
+  author: PublicProfile,
+  payload: {
+    kind: OpportunityKind;
+    title: string;
+    organization: string;
+    category: string;
+    location: string;
+    deadlineOrDate: string;
+    externalUrl?: string;
+    description: string;
+  }
+): Promise<string> {
+  const title = clampText(payload.title, SCHEMA_LIMITS.OPPORTUNITY_TITLE_MAX);
+  const organization = clampText(payload.organization, SCHEMA_LIMITS.OPPORTUNITY_ORG_MAX);
+  const category = clampText(payload.category, SCHEMA_LIMITS.CATEGORY_MAX);
+  const location = clampText(payload.location, SCHEMA_LIMITS.LOCATION_MAX);
+  const deadlineOrDate = clampText(payload.deadlineOrDate, SCHEMA_LIMITS.OPPORTUNITY_DATE_MAX);
+  if (
+    title.length < 2 ||
+    !organization ||
+    category.length < 2 ||
+    location.length < 2 ||
+    !deadlineOrDate
+  ) {
+    throw new Error('Please fill title, organization, category, location, and date.');
+  }
+
+  const ref = doc(collection(db, 'opportunities'));
+  try {
+    await setDoc(ref, {
+      id: ref.id,
+      authorId: author.uid,
+      authorName: clampText(author.displayName, SCHEMA_LIMITS.DISPLAY_NAME_MAX) || 'Member',
+      authorAvatar: sanitizeUrl(author.avatarUrl, SCHEMA_LIMITS.AVATAR_URL_MAX),
+      kind: payload.kind,
+      title,
+      organization,
+      category,
+      location,
+      deadlineOrDate,
+      externalUrl: sanitizeWebUrl(payload.externalUrl),
+      description: clampText(payload.description, SCHEMA_LIMITS.OPPORTUNITY_DESC_MAX),
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `opportunities/${ref.id}`);
+  }
+}
+
+export async function updateOpportunityStatus(
+  itemId: string,
+  status: OpportunityStatus
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'opportunities', itemId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `opportunities/${itemId}`);
+  }
+}
+
+export async function deleteOpportunity(itemId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'opportunities', itemId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `opportunities/${itemId}`);
   }
 }

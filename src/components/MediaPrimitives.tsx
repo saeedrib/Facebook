@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ImageOff } from 'lucide-react';
+import { BadgeCheck, ImageOff } from 'lucide-react';
 
 interface AvatarProps {
   src?: string | null;
@@ -96,5 +96,32 @@ export function SafeImage({ src, alt, className = '', fallbackLabel }: SafeImage
       onError={() => setFailed(true)}
       className={className}
     />
+  );
+}
+
+interface VerifiedBadgeProps {
+  verified?: boolean;
+  size?: 'sm' | 'md';
+  label?: string;
+}
+
+export function VerifiedBadge({
+  verified,
+  size = 'sm',
+  label = 'Verified Account',
+}: VerifiedBadgeProps) {
+  if (!verified) return null;
+  const dims = size === 'md' ? 'w-5 h-5' : 'w-4 h-4';
+  return (
+    <span
+      title={label}
+      aria-label={label}
+      className="inline-flex items-center shrink-0"
+    >
+      <BadgeCheck
+        className={`${dims} text-[#1877F2] fill-[#1877F2]/15`}
+        aria-hidden="true"
+      />
+    </span>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  BadgeCheck,
   Check,
   Eye,
   EyeOff,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   deletePost,
+  setProfileVerified,
   setProfileVisibility,
   subscribeAllProfilesForAdmin,
   subscribeAllUserPrivatesForAdmin,
@@ -22,7 +24,7 @@ import type {
   Story,
   UserPrivate,
 } from '../types';
-import { Avatar } from './MediaPrimitives';
+import { Avatar, VerifiedBadge } from './MediaPrimitives';
 
 interface AdminDashboardProps {
   currentUser: PublicProfile;
@@ -241,8 +243,9 @@ export function AdminDashboard({
                             size="xs"
                           />
                           <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 dark:text-white truncate">
-                              {member.displayName}
+                            <p className="font-semibold text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                              <span className="truncate">{member.displayName}</span>
+                              <VerifiedBadge verified={member.isVerified} label={t.verifiedAccount} />
                             </p>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                               @{member.handle}
@@ -294,6 +297,21 @@ export function AdminDashboard({
                       </td>
                       <td className="py-2.5 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProfileVerified(member.uid, !member.isVerified)
+                            }
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                              member.isVerified
+                                ? 'border-[#1877F2]/40 bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2]/15'
+                                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                            }`}
+                          >
+                            <BadgeCheck className="w-3.5 h-3.5" />
+                            <span>{member.isVerified ? t.unverifyMember : t.verifyMember}</span>
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => onOpenProfile(member.uid)}

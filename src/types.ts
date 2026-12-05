@@ -8,7 +8,19 @@ export type StoryBgStyle = 'slate' | 'cobalt' | 'emerald' | 'amber' | 'photo';
 export type FriendshipStatus = 'pending' | 'accepted';
 export type NotificationType = 'like' | 'comment' | 'friend_request' | 'friend_accept';
 export type GenderOption = 'male' | 'female' | 'other' | 'unspecified';
-export type NavTab = 'feed' | 'friends' | 'pages' | 'groups' | 'messages' | 'profile' | 'admin';
+export type NavTab =
+  | 'feed'
+  | 'friends'
+  | 'tools'
+  | 'pages'
+  | 'groups'
+  | 'messages'
+  | 'market'
+  | 'services'
+  | 'jobs'
+  | 'events'
+  | 'profile'
+  | 'admin';
 
 export const SCHEMA_LIMITS = {
   FIRST_NAME_MAX: 40,
@@ -41,6 +53,14 @@ export const SCHEMA_LIMITS = {
   MESSAGE_MAX: 1000,
   LAST_MESSAGE_MAX: 500,
   NOTIFICATION_MESSAGE_MAX: 200,
+  POLL_OPTION_MAX: 100,
+  LISTING_TITLE_MAX: 100,
+  LISTING_PRICE_MAX: 40,
+  LISTING_DESCRIPTION_MAX: 600,
+  OPPORTUNITY_TITLE_MAX: 120,
+  OPPORTUNITY_ORG_MAX: 80,
+  OPPORTUNITY_DATE_MAX: 60,
+  OPPORTUNITY_DESC_MAX: 800,
 } as const;
 
 export interface PublicProfile {
@@ -57,6 +77,7 @@ export interface PublicProfile {
   gender: GenderOption;
   bgColor: string;
   isPublic: boolean;
+  isVerified?: boolean;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -89,6 +110,57 @@ export interface Post {
   likesCount: number;
   commentsCount: number;
   sharesCount: number;
+  pollOptions?: string[];
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface PollVote {
+  userId: string;
+  postId: string;
+  optionIndex: number;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type MarketListingKind = 'product' | 'service';
+export type MarketListingStatus = 'active' | 'sold';
+
+export interface MarketListing {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  sellerAvatar: string;
+  kind: MarketListingKind;
+  title: string;
+  category: string;
+  priceLabel: string;
+  location: string;
+  description: string;
+  imageUrl: string;
+  contactPhone: string;
+  status: MarketListingStatus;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type OpportunityKind = 'job' | 'event';
+export type OpportunityStatus = 'open' | 'closed';
+
+export interface OpportunityItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatar: string;
+  kind: OpportunityKind;
+  title: string;
+  organization: string;
+  category: string;
+  location: string;
+  deadlineOrDate: string;
+  externalUrl: string;
+  description: string;
+  status: OpportunityStatus;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

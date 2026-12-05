@@ -25,7 +25,7 @@ import type {
   PublicProfile,
   TypingStatus,
 } from '../types';
-import { Avatar } from './MediaPrimitives';
+import { Avatar, VerifiedBadge } from './MediaPrimitives';
 
 interface MessagesViewProps {
   currentUser: PublicProfile;
@@ -274,7 +274,7 @@ export function MessagesView({
   }, [messages, currentUser.uid]);
 
   return (
-    <div className="max-w-[1120px] mx-auto bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100vh-148px)] min-h-[540px]">
+    <div className="max-w-[1120px] mx-auto bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100dvh-164px)] md:h-[calc(100vh-132px)] min-h-[480px]">
       {/* Left Thread List (Full width on mobile when no peer selected, 4 cols on desktop) */}
       <aside
         className={`${
@@ -331,22 +331,23 @@ export function MessagesView({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <p
-                        className={`text-[15px] truncate ${
+                        className={`text-base flex items-center gap-1 truncate ${
                           isIncomingLatest
                             ? 'font-bold text-slate-900 dark:text-white'
                             : 'font-semibold text-slate-900 dark:text-white'
                         }`}
                       >
-                        {member.displayName}
+                        <span className="truncate">{member.displayName}</span>
+                        <VerifiedBadge verified={member.isVerified} label={t.verifiedAccount} />
                       </p>
                       {conv && (
-                        <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                        <span className="text-xs text-slate-400 tabular-nums shrink-0">
                           {formatRelativeTime(conv.updatedAt, language)}
                         </span>
                       )}
                     </div>
                     <p
-                      className={`text-xs truncate mt-0.5 ${
+                      className={`text-sm truncate mt-0.5 ${
                         isIncomingLatest
                           ? 'font-semibold text-slate-800 dark:text-slate-200'
                           : 'text-slate-500 dark:text-slate-400'
@@ -404,8 +405,9 @@ export function MessagesView({
                     size="md"
                   />
                   <div className="min-w-0">
-                    <p className="font-display font-bold text-base text-slate-900 dark:text-white truncate">
-                      {selectedPeer.displayName}
+                    <p className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                      <span className="truncate">{selectedPeer.displayName}</span>
+                      <VerifiedBadge verified={selectedPeer.isVerified} label={t.verifiedAccount} />
                     </p>
                     {peerTyping ? (
                       <p className="text-xs font-semibold text-[#0084FF] animate-pulse truncate">
@@ -440,8 +442,9 @@ export function MessagesView({
                   size="lg"
                 />
                 <div>
-                  <p className="font-display font-bold text-base text-slate-900 dark:text-white">
-                    {selectedPeer.displayName}
+                  <p className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center justify-center gap-1.5">
+                    <span>{selectedPeer.displayName}</span>
+                    <VerifiedBadge verified={selectedPeer.isVerified} label={t.verifiedAccount} />
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {t.messengerSubtitle} · @{selectedPeer.handle}
@@ -508,7 +511,7 @@ export function MessagesView({
 
                         <div
                           title={formatRelativeTime(msg.createdAt, language)}
-                          className={`max-w-[75%] px-3.5 py-2 text-[15px] leading-snug break-words whitespace-pre-wrap ${bubbleRadius} ${
+                          className={`max-w-[78%] px-4 py-2.5 text-base leading-snug break-words whitespace-pre-wrap ${bubbleRadius} ${
                             isMine
                               ? 'bg-[#0084FF] text-white'
                               : 'bg-[#E4E6EB] dark:bg-slate-800 text-slate-900 dark:text-slate-100'
@@ -607,7 +610,7 @@ export function MessagesView({
                 }}
                 maxLength={1000}
                 placeholder={t.typeMessage}
-                className="flex-1 rounded-full border border-transparent focus:border-[#0084FF] bg-[#F0F2F5] dark:bg-slate-900 px-4 py-2.5 text-[15px] text-slate-900 dark:text-white focus:outline-none"
+                className="flex-1 rounded-full border border-transparent focus:border-[#0084FF] bg-[#F0F2F5] dark:bg-slate-900 px-4 py-2.5 text-base text-slate-900 dark:text-white focus:outline-none"
               />
 
               {draft.trim() ? (

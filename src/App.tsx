@@ -1,29 +1,37 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
+  Briefcase,
+  CalendarDays,
   Flag,
+  Grid3x3,
   Home,
   Layers,
   MessageCircle,
   Search,
   Shield,
+  Store,
   User as UserIcon,
   UserPlus,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { AuthLanding } from './components/AuthLanding';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FriendsView } from './components/FriendsView';
 import { GroupsView } from './components/GroupsView';
-import { Avatar } from './components/MediaPrimitives';
+import { MarketView } from './components/MarketView';
+import { Avatar, VerifiedBadge } from './components/MediaPrimitives';
 import { MessagesView } from './components/MessagesView';
+import { OpportunitiesView } from './components/OpportunitiesView';
 import { PagesView } from './components/PagesView';
 import { PostCard } from './components/PostCard';
 import { PostComposer } from './components/PostComposer';
 import { ProfileView } from './components/ProfileView';
 import { OfflineIndicator } from './components/PWAControls';
 import { StoriesReel } from './components/StoriesReel';
+import { ToolsHubView } from './components/ToolsHubView';
 import { TopNav } from './components/TopNav';
 import { isDarkHexColor } from './lib/assets';
 import {
@@ -47,7 +55,9 @@ import {
   subscribeFeedPosts,
   subscribeFriendships,
   subscribeGroups,
+  subscribeMarketListings,
   subscribeNotifications,
+  subscribeOpportunities,
   subscribePages,
   subscribePublicProfiles,
   subscribeStories,
@@ -60,7 +70,9 @@ import type {
   Conversation,
   Friendship,
   LanguageCode,
+  MarketListing,
   NavTab,
+  OpportunityItem,
   Post,
   PublicProfile,
   SocialGroup,
@@ -92,6 +104,8 @@ function AllInOneApp() {
   const [friendships, setFriendships] = useState<Friendship[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [marketListings, setMarketListings] = useState<MarketListing[]>([]);
+  const [opportunities, setOpportunities] = useState<OpportunityItem[]>([]);
   const [feedLoaded, setFeedLoaded] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,6 +146,8 @@ function AllInOneApp() {
         setFriendships([]);
         setConversations([]);
         setNotifications([]);
+        setMarketListings([]);
+        setOpportunities([]);
         setFeedLoaded(false);
         resetRoute(INITIAL_ROUTE);
         setAuthReady(true);
@@ -173,6 +189,8 @@ function AllInOneApp() {
     const unsubFriendships = subscribeFriendships(firebaseUser.uid, setFriendships);
     const unsubConversations = subscribeConversations(firebaseUser.uid, setConversations);
     const unsubNotifications = subscribeNotifications(firebaseUser.uid, setNotifications);
+    const unsubMarketListings = subscribeMarketListings(setMarketListings);
+    const unsubOpportunities = subscribeOpportunities(setOpportunities);
 
     return () => {
       unsubProfiles();
@@ -183,6 +201,8 @@ function AllInOneApp() {
       unsubFriendships();
       unsubConversations();
       unsubNotifications();
+      unsubMarketListings();
+      unsubOpportunities();
     };
   }, [authReady, firebaseUser, currentProfile?.uid]);
 
@@ -393,6 +413,19 @@ function AllInOneApp() {
   const viewedProfile =
     (viewedProfileUid ? profileMap.get(viewedProfileUid) : undefined) || currentProfile;
 
+  const activeProductsCount = marketListings.filter(
+    (l) => l.kind === 'product' && l.status === 'active'
+  ).length;
+  const activeServicesCount = marketListings.filter(
+    (l) => l.kind === 'service' && l.status === 'active'
+  ).length;
+  const openJobsCount = opportunities.filter(
+    (o) => o.kind === 'job' && o.status === 'open'
+  ).length;
+  const openEventsCount = opportunities.filter(
+    (o) => o.kind === 'event' && o.status === 'open'
+  ).length;
+
   const activeCanvasBg = darkMode ? '#0F1419' : customBgColor;
 
   const handleToggleDarkMode = () => {
@@ -440,7 +473,7 @@ function AllInOneApp() {
         onSignOut={handleSignOut}
       />
 
-      <main className="max-w-[1360px] mx-auto px-4 sm:px-6 py-6">
+      <main className="max-w-[1360px] mx-auto px-3 sm:px-6 pt-4 sm:py-6 pb-24 md:pb-8">
         {activeTab === 'feed' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Sidebar */}
@@ -457,8 +490,12 @@ function AllInOneApp() {
                     size="sm"
                   />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      {currentProfile.displayName}
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                      <span className="truncate">{currentProfile.displayName}</span>
+                      <VerifiedBadge
+                        verified={currentProfile.isVerified}
+                        label={t.verifiedAccount}
+                      />
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                       @{currentProfile.handle}
@@ -473,6 +510,79 @@ function AllInOneApp() {
                 >
                   <Home className="w-4 h-4 shrink-0" />
                   <span>{t.navHome}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('tools')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center gap-3 cursor-pointer"
+                >
+                  <Grid3x3 className="w-4 h-4 shrink-0 text-[#1877F2]" />
+                  <span>{t.navTools}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('market')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Store className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span>{t.navMarket}</span>
+                  </span>
+                  {activeProductsCount > 0 && (
+                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                      {activeProductsCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('services')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Wrench className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span>{t.navServices}</span>
+                  </span>
+                  {activeServicesCount > 0 && (
+                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                      {activeServicesCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('jobs')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Briefcase className="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                    <span>{t.navJobs}</span>
+                  </span>
+                  {openJobsCount > 0 && (
+                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                      {openJobsCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('events')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <CalendarDays className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <span>{t.navEvents}</span>
+                  </span>
+                  {openEventsCount > 0 && (
+                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                      {openEventsCount}
+                    </span>
+                  )}
                 </button>
 
                 <button
@@ -600,7 +710,7 @@ function AllInOneApp() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t.searchPlaceholder}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
                   />
                 </div>
                 <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg">
@@ -613,7 +723,7 @@ function AllInOneApp() {
                       key={item.id}
                       type="button"
                       onClick={() => setFeedFilter(item.id)}
-                      className={`flex-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`flex-1 px-2.5 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                         feedFilter === item.id
                           ? 'bg-white dark:bg-[#181F29] text-slate-900 dark:text-white'
                           : 'text-slate-600 dark:text-slate-400'
@@ -660,10 +770,10 @@ function AllInOneApp() {
                 </div>
               ) : filteredPosts.length === 0 ? (
                 <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-3">
-                  <p className="font-display font-semibold text-base text-slate-900 dark:text-white">
+                  <p className="font-display font-semibold text-lg text-slate-900 dark:text-white">
                     {t.noPostsYet}
                   </p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                  <p className="text-base text-slate-500 dark:text-slate-400">
                     {t.emptyFeedHint}
                   </p>
                   <button
@@ -673,7 +783,7 @@ function AllInOneApp() {
                       setFeedFilter('all');
                       composerRef.current?.focus();
                     }}
-                    className="px-4 py-2 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] cursor-pointer"
                   >
                     {t.createPostCta}
                   </button>
@@ -684,6 +794,7 @@ function AllInOneApp() {
                     <PostCard
                       key={post.id}
                       post={post}
+                      authorVerified={Boolean(profileMap.get(post.authorId)?.isVerified)}
                       currentUser={currentProfile}
                       language={language}
                       onOpenProfile={handleOpenProfile}
@@ -726,8 +837,12 @@ function AllInOneApp() {
                               name={sender.displayName}
                               size="sm"
                             />
-                            <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                              {sender.displayName}
+                            <span className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                              <span className="truncate">{sender.displayName}</span>
+                              <VerifiedBadge
+                                verified={sender.isVerified}
+                                label={t.verifiedAccount}
+                              />
                             </span>
                           </button>
                           <div className="grid grid-cols-2 gap-1.5">
@@ -776,8 +891,12 @@ function AllInOneApp() {
                             size="sm"
                           />
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                              {person.displayName}
+                            <p className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                              <span className="truncate">{person.displayName}</span>
+                              <VerifiedBadge
+                                verified={person.isVerified}
+                                label={t.verifiedAccount}
+                              />
                             </p>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                               {person.location || `@${person.handle}`}
@@ -823,8 +942,12 @@ function AllInOneApp() {
                           name={member.displayName}
                           size="xs"
                         />
-                        <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate flex-1">
-                          {member.displayName}
+                        <span className="text-xs font-medium text-slate-800 dark:text-slate-200 flex items-center gap-1 truncate flex-1">
+                          <span className="truncate">{member.displayName}</span>
+                          <VerifiedBadge
+                            verified={member.isVerified}
+                            label={t.verifiedAccount}
+                          />
                         </span>
                         <MessageCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       </button>
@@ -850,9 +973,76 @@ function AllInOneApp() {
           />
         )}
 
+        {activeTab === 'tools' && (
+          <ToolsHubView
+            profile={currentProfile}
+            language={language}
+            isAdmin={isAdmin}
+            counts={{
+              market: activeProductsCount,
+              services: activeServicesCount,
+              jobs: openJobsCount,
+              events: openEventsCount,
+              pages: pages.length,
+              groups: groups.length,
+              pendingFriends: pendingIncoming.length,
+            }}
+            onSelectTab={handleSelectTab}
+          />
+        )}
+
+        {(activeTab === 'market' || activeTab === 'services') && (
+          <MarketView
+            mode={activeTab}
+            onSwitchMode={(m) => handleSelectTab(m)}
+            currentUser={currentProfile}
+            profiles={profiles}
+            listings={marketListings}
+            isAdmin={isAdmin}
+            language={language}
+            canGoBack={canGoBack}
+            onBack={() =>
+              goBack({
+                tab: 'tools',
+                profileUid: null,
+                peerUid: null,
+                pageId: null,
+                groupId: null,
+              })
+            }
+            onStartMessage={handleStartMessage}
+            onOpenProfile={handleOpenProfile}
+          />
+        )}
+
+        {(activeTab === 'jobs' || activeTab === 'events') && (
+          <OpportunitiesView
+            mode={activeTab}
+            onSwitchMode={(m) => handleSelectTab(m)}
+            currentUser={currentProfile}
+            profiles={profiles}
+            items={opportunities}
+            isAdmin={isAdmin}
+            language={language}
+            canGoBack={canGoBack}
+            onBack={() =>
+              goBack({
+                tab: 'tools',
+                profileUid: null,
+                peerUid: null,
+                pageId: null,
+                groupId: null,
+              })
+            }
+            onStartMessage={handleStartMessage}
+            onOpenProfile={handleOpenProfile}
+          />
+        )}
+
         {activeTab === 'pages' && (
           <PagesView
             currentUser={currentProfile}
+            profiles={profiles}
             pages={pages}
             posts={posts}
             selectedPageId={selectedPageId}
@@ -865,6 +1055,7 @@ function AllInOneApp() {
         {activeTab === 'groups' && (
           <GroupsView
             currentUser={currentProfile}
+            profiles={profiles}
             groups={groups}
             posts={posts}
             selectedGroupId={selectedGroupId}

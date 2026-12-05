@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
   Camera,
   Film,
   Globe,
   Image as ImageIcon,
   Lock,
   MapPin,
+  Plus,
   Smile,
   Video,
   X,
@@ -39,6 +41,7 @@ interface PostComposerProps {
     visibility: PostVisibility;
     feeling?: string;
     location?: string;
+    pollOptions?: string[];
   }) => Promise<void>;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
@@ -62,6 +65,8 @@ export function PostComposer({
   const [bgStyle, setBgStyle] = useState<PostBgStyle>('none');
 
   const [mediaPanel, setMediaPanel] = useState<'none' | 'photo' | 'video'>('none');
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollChoices, setPollChoices] = useState<string[]>(['', '']);
   const [showFeelingPicker, setShowFeelingPicker] = useState(false);
   const [showLocationInput, setShowLocationInput] = useState(false);
   const [feeling, setFeeling] = useState('');
@@ -79,12 +84,16 @@ export function PostComposer({
     };
   }, [localVideoPreviewUrl]);
 
+  const validPollChoices = pollChoices.map((c) => c.trim()).filter(Boolean);
   const hasMedia = Boolean(imageUrl.trim() || videoUrl.trim() || selectedVideoFile);
   const canSubmit =
-    Boolean(content.trim() || hasMedia) && !posting && !processingMedia;
+    Boolean(content.trim() || hasMedia) &&
+    (!pollOpen || (Boolean(content.trim()) && validPollChoices.length >= 2)) &&
+    !posting &&
+    !processingMedia;
 
   const activeBgOption =
-    !hasMedia && mediaPanel === 'none' && bgStyle !== 'none'
+    !hasMedia && mediaPanel === 'none' && !pollOpen && bgStyle !== 'none'
       ? POST_BG_OPTIONS.find((opt) => opt.id === bgStyle)
       : undefined;
 
@@ -161,12 +170,13 @@ export function PostComposer({
 
       await onSubmitPost({
         content: content.trim(),
-        imageUrl: imageUrl.trim(),
-        videoUrl: finalVideoUrl,
-        bgStyle: !hasMedia ? bgStyle : 'none',
+        imageUrl: pollOpen ? '' : imageUrl.trim(),
+        videoUrl: pollOpen ? '' : finalVideoUrl,
+        bgStyle: !hasMedia && !pollOpen ? bgStyle : 'none',
         visibility,
         feeling,
         location,
+        pollOptions: pollOpen ? validPollChoices.slice(0, 4) : undefined,
       });
 
       setContent('');
@@ -176,6 +186,8 @@ export function PostComposer({
       setFeeling('');
       setLocation('');
       setMediaPanel('none');
+      setPollOpen(false);
+      setPollChoices(['', '']);
       setShowFeelingPicker(false);
       setShowLocationInput(false);
     } catch (err) {
@@ -220,12 +232,12 @@ export function PostComposer({
               maxLength={SCHEMA_LIMITS.POST_CONTENT_MAX}
               rows={2}
               placeholder={`${t.whatsOnYourMind}, ${profile.displayName.split(' ')[0]}?`}
-              className="w-full resize-none rounded-xl bg-[#F0F2F5] dark:bg-slate-900 border border-transparent focus:border-[#1877F2] focus:bg-white dark:focus:bg-slate-950 px-4 py-3 text-[17px] leading-snug text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none transition-colors"
+              className="w-full resize-none rounded-xl bg-[#F0F2F5] dark:bg-slate-900 border border-transparent focus:border-[#1877F2] focus:bg-white dark:focus:bg-slate-950 px-4 py-3 text-[18px] leading-snug text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none transition-colors"
             />
           )}
 
           {/* Background color swatches when composer is in plain text mode */}
-          {!hasMedia && mediaPanel === 'none' && (
+          {!hasMedia && mediaPanel === 'none' && !pollOpen && (
             <div className="flex items-center gap-2 pt-0.5 flex-wrap">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t.postBackgroundLabel}:
@@ -412,6 +424,72 @@ export function PostComposer({
         </div>
       )}
 
+      {/* Poll Builder Panel */}
+      {pollOpen && (
+        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>{t.pollToggleLabel}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setPollOpen(false);
+                setPollChoices(['', '']);
+              }}
+              className="text-xs font-medium text-red-600 hover:underline cursor-pointer"
+            >
+              {t.removePoll}
+            </button>
+          </div>
+
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t.pollQuestionHint}</p>
+
+          <div className="space-y-2">
+            {pollChoices.map((choice, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={choice}
+                  onChange={(e) => {
+                    const next = [...pollChoices];
+                    next[idx] = e.target.value;
+                    setPollChoices(next);
+                  }}
+                  maxLength={SCHEMA_LIMITS.POLL_OPTION_MAX}
+                  placeholder={`${t.pollOptionPlaceholder} ${idx + 1}`}
+                  className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                />
+                {pollChoices.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPollChoices((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    aria-label="Remove choice"
+                    className="w-8 h-8 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {pollChoices.length < 4 && (
+            <button
+              type="button"
+              onClick={() => setPollChoices((prev) => [...prev, ''])}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1877F2] hover:underline cursor-pointer pt-0.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t.addPollOption}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {showFeelingPicker && (
         <div className="flex flex-wrap gap-1.5 pt-1">
           {FEELING_PRESETS.map((f) => (
@@ -525,6 +603,7 @@ export function PostComposer({
           <button
             type="button"
             onClick={() => {
+              setPollOpen(false);
               setMediaPanel((m) => (m === 'photo' ? 'none' : 'photo'));
               setBgStyle('none');
             }}
@@ -541,6 +620,7 @@ export function PostComposer({
           <button
             type="button"
             onClick={() => {
+              setPollOpen(false);
               setMediaPanel((m) => (m === 'video' ? 'none' : 'video'));
               setBgStyle('none');
             }}
@@ -552,6 +632,28 @@ export function PostComposer({
           >
             <Video className="w-4 h-4 text-rose-600" />
             <span>{t.videoLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !pollOpen;
+              setPollOpen(next);
+              if (next) {
+                setMediaPanel('none');
+                setImageUrl('');
+                clearSelectedVideo();
+                setBgStyle('none');
+              }
+            }}
+            className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+              pollOpen
+                ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <span>{t.pollToggleLabel}</span>
           </button>
 
           <button

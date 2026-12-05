@@ -16,6 +16,7 @@ import { PostComposer } from './PostComposer';
 
 interface PagesViewProps {
   currentUser: PublicProfile;
+  profiles?: PublicProfile[];
   pages: SocialPage[];
   posts: Post[];
   selectedPageId: string | null;
@@ -26,6 +27,7 @@ interface PagesViewProps {
 
 export function PagesView({
   currentUser,
+  profiles = [],
   pages,
   posts,
   selectedPageId,
@@ -175,15 +177,22 @@ export function PagesView({
               {t.noPostsYet}
             </div>
           ) : (
-            pagePosts.map((post) => (
-              <PostCard
-                key={post.id}
-                post={post}
-                currentUser={currentUser}
-                language={language}
-                onOpenProfile={onOpenProfile}
-              />
-            ))
+            pagePosts.map((post) => {
+              const authorVerified =
+                post.authorId === currentUser.uid
+                  ? currentUser.isVerified
+                  : profiles.find((p) => p.uid === post.authorId)?.isVerified;
+              return (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  authorVerified={authorVerified}
+                  currentUser={currentUser}
+                  language={language}
+                  onOpenProfile={onOpenProfile}
+                />
+              );
+            })
           )}
         </div>
       </div>
@@ -245,16 +254,16 @@ export function PagesView({
                   <div className="flex items-center gap-3">
                     <Avatar src={page.avatarUrl} name={page.name} size="md" />
                     <div className="min-w-0">
-                      <h2 className="font-display font-bold text-base text-slate-900 dark:text-white truncate">
+                      <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white truncate">
                         {page.name}
                       </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                         {page.category} · <span className="tabular-nums">{page.followersCount}</span> {t.followersLabel}
                       </p>
                     </div>
                   </div>
                   {page.description && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 pt-1">
+                    <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 pt-1">
                       {page.description}
                     </p>
                   )}
@@ -265,9 +274,9 @@ export function PagesView({
                 <button
                   type="button"
                   onClick={() => onSelectPageId(page.id)}
-                  className="w-full py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Users className="w-3.5 h-3.5" />
+                  <Users className="w-4 h-4" />
                   <span>{page.name}</span>
                 </button>
               </div>

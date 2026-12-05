@@ -194,6 +194,64 @@ export const TRANSLATIONS: Record<LanguageCode, {
   installGuideIos: string;
   installGuideAndroid: string;
   offlineBanner: string;
+  navTools: string;
+  navMarket: string;
+  navServices: string;
+  navJobs: string;
+  navEvents: string;
+  toolsTitle: string;
+  toolsSubtitle: string;
+  verifiedAccount: string;
+  verifyMember: string;
+  unverifyMember: string;
+  marketTitle: string;
+  marketSubtitle: string;
+  servicesTitle: string;
+  servicesSubtitle: string;
+  addListing: string;
+  listingKindProduct: string;
+  listingKindService: string;
+  listingTitleLabel: string;
+  listingPriceLabel: string;
+  listingCityLabel: string;
+  listingCategoryLabel: string;
+  listingPhoneLabel: string;
+  listingDescriptionLabel: string;
+  contactSeller: string;
+  contactProvider: string;
+  markSold: string;
+  markActive: string;
+  soldStatus: string;
+  activeStatus: string;
+  noListingsYet: string;
+  allCategories: string;
+  searchMarketPlaceholder: string;
+  jobsTitle: string;
+  jobsSubtitle: string;
+  eventsTitle: string;
+  eventsSubtitle: string;
+  addOpportunity: string;
+  opportunityKindJob: string;
+  opportunityKindEvent: string;
+  organizationLabel: string;
+  deadlineLabel: string;
+  eventDateLabel: string;
+  externalLinkLabel: string;
+  openLink: string;
+  messagePoster: string;
+  markClosed: string;
+  markOpen: string;
+  closedStatus: string;
+  openStatus: string;
+  noOpportunitiesYet: string;
+  searchOpportunitiesPlaceholder: string;
+  pollToggleLabel: string;
+  pollQuestionHint: string;
+  pollOptionPlaceholder: string;
+  addPollOption: string;
+  removePoll: string;
+  votesCount: string;
+  pollYourVote: string;
 }> = {
   ha: {
     brandName: 'All In One',
@@ -389,6 +447,64 @@ export const TRANSLATIONS: Record<LanguageCode, {
     installGuideIos: 'A iPhone/iPad: Danna alamar Share a ƙasa sannan ka zaɓi "Add to Home Screen".',
     installGuideAndroid: 'A Chrome (Android): Danna ɗigo uku (⋮) a sama sannan ka zaɓi "Install app" ko "Add to Home screen".',
     offlineBanner: 'Babu Intanet — Kana duba bayanan da aka ajiye.',
+    navTools: 'Kayan Aiki',
+    navMarket: 'Kasuwa',
+    navServices: "Sana'o'i",
+    navJobs: 'Ayyuka',
+    navEvents: 'Taro',
+    toolsTitle: 'Kayan Aiki da Sassan App',
+    toolsSubtitle: 'Komai a wuri guda — shiga kasuwa, masu sana’a, guraben aiki, taro, da shafuka cikin sauƙi.',
+    verifiedAccount: 'Asusu Mai Tabbaci',
+    verifyMember: 'Tabbatar',
+    unverifyMember: 'Cire Tabbaci',
+    marketTitle: 'Kasuwar All In One',
+    marketSubtitle: 'Sayi ko sayar da kaya cikin sauƙi da aminci tare da mambobin al’umma.',
+    servicesTitle: "Masu Sana'a da Kwarewa",
+    servicesSubtitle: 'Nemo masu gyaran waya, ɗinki, zane, koyarwa, kwamfuta, da lantarki.',
+    addListing: 'Saka Talla',
+    listingKindProduct: 'Kayan Sayarwa',
+    listingKindService: "Sana'a / Aiki",
+    listingTitleLabel: 'Sunan Kaya ko Sana’a',
+    listingPriceLabel: 'Farashi (misali ₦15,000 ko Daga ₦3,000)',
+    listingCityLabel: 'Gari / Wuri',
+    listingCategoryLabel: 'Rukuni',
+    listingPhoneLabel: 'Lambar Waya (Idan kana so)',
+    listingDescriptionLabel: 'Cikakken bayani',
+    contactSeller: 'Tuntubi Mai Sayarwa',
+    contactProvider: 'Tuntubi Mai Sana’a',
+    markSold: 'An Sayar / Rufe',
+    markActive: 'Sake Buɗewa',
+    soldStatus: 'An Sayar',
+    activeStatus: 'Akwai',
+    noListingsYet: 'Babu talla tukuna a wannan sashe. Fara saka naka!',
+    allCategories: 'Duka Rukunai',
+    searchMarketPlaceholder: 'Bincika kaya, sana’a, ko gari...',
+    jobsTitle: 'Ayyuka da Guraben Karatu',
+    jobsSubtitle: 'Sabbin sanarwar ayyukan yi, scholarships, da horon aiki (internship).',
+    eventsTitle: 'Taro da Sanarwa',
+    eventsSubtitle: 'Sanarwar jami’o’i, makarantu, ƙungiyoyi, da hukumomi.',
+    addOpportunity: 'Saka Sanarwa',
+    opportunityKindJob: 'Aiki / Scholarship',
+    opportunityKindEvent: 'Taro / Sanarwa',
+    organizationLabel: 'Kamfani, Makaranta ko Hukuma',
+    deadlineLabel: 'Ranar Rufewa / Wa’adi',
+    eventDateLabel: 'Ranar Taro da Lokaci',
+    externalLinkLabel: 'Link ɗin Nema (Idan akwai, https://...)',
+    openLink: 'Buɗe Link',
+    messagePoster: 'Tuntubi Mai Wallafawa',
+    markClosed: 'Rufe Sanarwa',
+    markOpen: 'Buɗe Sanarwa',
+    closedStatus: 'An Rufe',
+    openStatus: 'A Buɗe',
+    noOpportunitiesYet: 'Babu sanarwa tukuna a wannan sashe.',
+    searchOpportunitiesPlaceholder: 'Bincika aiki, makaranta, ko gari...',
+    pollToggleLabel: "Kuri'a",
+    pollQuestionHint: 'Rubuta tambayar kuri’arka a sama sannan ka cika zaɓuɓɓuka (2–4).',
+    pollOptionPlaceholder: 'Zaɓi na',
+    addPollOption: 'Ƙara Zaɓi',
+    removePoll: "Cire Kuri'a",
+    votesCount: 'kuri’u',
+    pollYourVote: 'Zaɓinka',
   },
   en: {
     brandName: 'All In One',
@@ -584,5 +700,63 @@ export const TRANSLATIONS: Record<LanguageCode, {
     installGuideIos: 'On iPhone/iPad: Tap Share in Safari, then choose "Add to Home Screen".',
     installGuideAndroid: 'On Android Chrome: Tap the menu (⋮) at top-right, then choose "Install app" or "Add to Home screen".',
     offlineBanner: 'Offline Mode — Cached data is being used.',
+    navTools: 'Tools',
+    navMarket: 'Market',
+    navServices: 'Services',
+    navJobs: 'Jobs',
+    navEvents: 'Events',
+    toolsTitle: 'Tools & Community Hub',
+    toolsSubtitle: 'Everything in one place — jump straight to Market, Services, Jobs, Events, Groups, and Pages.',
+    verifiedAccount: 'Verified Account',
+    verifyMember: 'Verify',
+    unverifyMember: 'Unverify',
+    marketTitle: 'All In One Marketplace',
+    marketSubtitle: 'Buy and sell trusted items directly with members across your community.',
+    servicesTitle: 'Skilled Local Services',
+    servicesSubtitle: 'Find phone technicians, tailors, graphic designers, tutors, computer repair, and electricians.',
+    addListing: 'Post Listing',
+    listingKindProduct: 'Item for Sale',
+    listingKindService: 'Service',
+    listingTitleLabel: 'Title',
+    listingPriceLabel: 'Price (e.g. ₦15,000 or From ₦3,000)',
+    listingCityLabel: 'City / Location',
+    listingCategoryLabel: 'Category',
+    listingPhoneLabel: 'Phone Number (Optional)',
+    listingDescriptionLabel: 'Description',
+    contactSeller: 'Message Seller',
+    contactProvider: 'Message Provider',
+    markSold: 'Mark Sold / Closed',
+    markActive: 'Reopen',
+    soldStatus: 'Sold',
+    activeStatus: 'Available',
+    noListingsYet: 'No listings here yet. Post the first one!',
+    allCategories: 'All Categories',
+    searchMarketPlaceholder: 'Search items, services, or city...',
+    jobsTitle: 'Jobs & Scholarships',
+    jobsSubtitle: 'Discover government jobs, private openings, scholarships, and internships.',
+    eventsTitle: 'Events & Announcements',
+    eventsSubtitle: 'Updates from universities, schools, associations, and public institutions.',
+    addOpportunity: 'Post Announcement',
+    opportunityKindJob: 'Job / Scholarship',
+    opportunityKindEvent: 'Event / Notice',
+    organizationLabel: 'Organization / School / Agency',
+    deadlineLabel: 'Application Deadline',
+    eventDateLabel: 'Event Date & Time',
+    externalLinkLabel: 'Application Link (Optional, https://...)',
+    openLink: 'Open Link',
+    messagePoster: 'Message Poster',
+    markClosed: 'Close Listing',
+    markOpen: 'Reopen',
+    closedStatus: 'Closed',
+    openStatus: 'Open',
+    noOpportunitiesYet: 'No announcements posted here yet.',
+    searchOpportunitiesPlaceholder: 'Search roles, schools, or city...',
+    pollToggleLabel: 'Poll',
+    pollQuestionHint: 'Write your poll question above and fill 2 to 4 choices below.',
+    pollOptionPlaceholder: 'Choice',
+    addPollOption: 'Add Choice',
+    removePoll: 'Remove Poll',
+    votesCount: 'votes',
+    pollYourVote: 'Your vote',
   },
 };

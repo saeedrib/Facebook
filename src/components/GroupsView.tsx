@@ -16,6 +16,7 @@ import { PostComposer } from './PostComposer';
 
 interface GroupsViewProps {
   currentUser: PublicProfile;
+  profiles?: PublicProfile[];
   groups: SocialGroup[];
   posts: Post[];
   selectedGroupId: string | null;
@@ -26,6 +27,7 @@ interface GroupsViewProps {
 
 export function GroupsView({
   currentUser,
+  profiles = [],
   groups,
   posts,
   selectedGroupId,
@@ -184,15 +186,22 @@ export function GroupsView({
               {t.noPostsYet}
             </div>
           ) : (
-            groupPosts.map((post) => (
-              <PostCard
-                key={post.id}
-                post={post}
-                currentUser={currentUser}
-                language={language}
-                onOpenProfile={onOpenProfile}
-              />
-            ))
+            groupPosts.map((post) => {
+              const authorVerified =
+                post.authorId === currentUser.uid
+                  ? currentUser.isVerified
+                  : profiles.find((p) => p.uid === post.authorId)?.isVerified;
+              return (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  authorVerified={authorVerified}
+                  currentUser={currentUser}
+                  language={language}
+                  onOpenProfile={onOpenProfile}
+                />
+              );
+            })
           )}
         </div>
       </div>
@@ -251,14 +260,14 @@ export function GroupsView({
                   />
                 </div>
                 <div className="p-4 space-y-1.5">
-                  <h2 className="font-display font-bold text-base text-slate-900 dark:text-white truncate">
+                  <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white truncate">
                     {group.name}
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                     {group.category} · <span className="tabular-nums">{group.membersCount}</span> {t.membersLabel}
                   </p>
                   {group.description && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2 pt-1">
+                    <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 pt-1">
                       {group.description}
                     </p>
                   )}
@@ -269,9 +278,9 @@ export function GroupsView({
                 <button
                   type="button"
                   onClick={() => onSelectGroupId(group.id)}
-                  className="w-full py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Users className="w-3.5 h-3.5" />
+                  <Users className="w-4 h-4" />
                   <span>{group.name}</span>
                 </button>
               </div>

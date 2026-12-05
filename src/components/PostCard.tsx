@@ -18,11 +18,13 @@ import {
 import { POST_BG_OPTIONS, getVideoEmbedInfo } from '../lib/assets';
 import {
   addPostComment,
+  castPollVote,
   deletePost,
   deletePostComment,
   loadChunkedVideoBlobUrl,
   sharePost,
   sharePostToFeed,
+  subscribePollVotes,
   subscribePostComments,
   subscribePostLikes,
   togglePostLike,
@@ -33,17 +35,19 @@ import { formatRelativeTime } from '../lib/timeFormat';
 import {
   SCHEMA_LIMITS,
   type LanguageCode,
+  type PollVote,
   type Post,
   type PostComment,
   type PostVisibility,
   type PublicProfile,
 } from '../types';
-import { Avatar, SafeImage } from './MediaPrimitives';
+import { Avatar, SafeImage, VerifiedBadge } from './MediaPrimitives';
 
 interface PostCardProps {
   post: Post;
   currentUser: PublicProfile;
   language: LanguageCode;
+  authorVerified?: boolean;
   onOpenProfile: (uid: string) => void;
 }
 
@@ -283,6 +287,7 @@ export function PostCard({
   post,
   currentUser,
   language,
+  authorVerified,
   onOpenProfile,
 }: PostCardProps) {
   const t = TRANSLATIONS[language];
@@ -291,6 +296,9 @@ export function PostCard({
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [optimisticLike, setOptimisticLike] = useState<boolean | null>(null);
   const [liking, setLiking] = useState(false);
+
+  const [pollVotes, setPollVotes] = useState<PollVote[]>([]);
+  const [votingOption, setVotingOption] = useState<number | null>(null);
 
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [comments, setComments] = useState<PostComment[]>([]);
@@ -322,7 +330,8 @@ export function PostCard({
           : -1;
   const displayLikesCount = Math.max(0, (post.likesCount || 0) + countDelta);
 
-  const hasMedia = Boolean(post.imageUrl || post.videoUrl);
+  const pollOptions = post.pollOptions && post.pollOptions.length >= 2 ? post.pollOptions : null;
+  const hasMedia = Boolean(post.imageUrl || post.videoUrl || pollOptions);
   const bgOption =
     !hasMedia && post.bgStyle && post.bgStyle !== 'none'
       ? POST_BG_OPTIONS.find((opt) => opt.id === post.bgStyle)
@@ -337,6 +346,18 @@ export function PostCard({
     });
     return () => unsub();
   }, [post.id]);
+
+  useEffect(() => {
+    if (!pollOptions) {
+      setPollVotes([]);
+      return;
+    }
+    const unsub = subscribePollVotes(post.id, (votes) => {
+      setPollVotes(votes);
+      setVotingOption(null);
+    });
+    return () => unsub();
+  }, [post.id, Boolean(pollOptions)]);
 
   useEffect(() => {
     if (!commentsOpen) return;
@@ -488,24 +509,25 @@ export function PostCard({
               <button
                 type="button"
                 onClick={() => onOpenProfile(post.authorId)}
-                className="font-display font-bold text-base text-slate-900 dark:text-white hover:underline cursor-pointer truncate"
+                className="font-display font-bold text-[17px] text-slate-900 dark:text-white hover:underline cursor-pointer inline-flex items-center gap-1 truncate"
               >
-                {post.authorName}
+                <span className="truncate">{post.authorName}</span>
+                <VerifiedBadge verified={authorVerified} label={t.verifiedAccount} />
               </button>
               {post.contextType && post.contextType !== 'feed' && post.contextName && (
-                <span className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1 text-[15px] font-semibold text-slate-600 dark:text-slate-300">
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                   <span className="truncate">{post.contextName}</span>
                 </span>
               )}
               {post.feeling && (
-                <span className="text-sm text-slate-500 dark:text-slate-400 truncate">
+                <span className="text-[15px] text-slate-500 dark:text-slate-400 truncate">
                   · {post.feeling}
                 </span>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 mt-0.5">
               <span className="tabular-nums">
                 {formatRelativeTime(post.createdAt, language)}
               </span>
@@ -634,7 +656,7 @@ export function PostCard({
           <div
             className={`px-6 py-10 sm:py-12 flex items-center justify-center min-h-[210px] ${bgOption.className}`}
           >
-            <p className="text-white text-2xl sm:text-[26px] font-display font-bold text-center whitespace-pre-wrap break-words leading-snug">
+            <p className="text-white text-[26px] sm:text-[28px] font-display font-bold text-center whitespace-pre-wrap break-words leading-snug">
               {post.content}
             </p>
           </div>
@@ -643,8 +665,8 @@ export function PostCard({
             <p
               className={`text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words ${
                 isLargePlainStatus
-                  ? 'text-[22px] sm:text-[26px] font-normal leading-snug'
-                  : 'text-[17px] leading-relaxed'
+                  ? 'text-[23px] sm:text-[27px] font-normal leading-snug'
+                  : 'text-[18px] leading-relaxed'
               }`}
             >
               {post.content}
@@ -683,6 +705,73 @@ export function PostCard({
           )}
         </div>
       )}
+
+      {/* Interactive Poll */}
+      {pollOptions && (() => {
+        const counts = pollOptions.map((_, idx) =>
+          pollVotes.filter((v) => v.optionIndex === idx).length
+        );
+        const totalVotes = counts.reduce((acc, n) => acc + n, 0);
+        const serverMyVote = pollVotes.find((v) => v.userId === currentUser.uid)?.optionIndex ?? null;
+        const myVote = votingOption !== null ? votingOption : serverMyVote;
+
+        return (
+          <div className="px-4 pb-3 space-y-2">
+            {pollOptions.map((optLabel, idx) => {
+              const count = counts[idx] || 0;
+              const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+              const isSelected = myVote === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={async () => {
+                    setActionError('');
+                    setVotingOption(idx);
+                    try {
+                      await castPollVote(post.id, currentUser.uid, idx);
+                    } catch (err) {
+                      setVotingOption(null);
+                      setActionError(
+                        err instanceof Error && err.message
+                          ? err.message
+                          : 'Unable to record vote right now.'
+                      );
+                    }
+                  }}
+                  className={`relative w-full overflow-hidden rounded-xl border text-left px-3.5 py-2.5 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-[#1877F2] bg-[#1877F2]/5'
+                      : 'border-slate-200 dark:border-slate-700 hover:border-[#1877F2]/60'
+                  }`}
+                >
+                  <div
+                    className={`absolute inset-y-0 left-0 transition-all duration-300 ${
+                      isSelected
+                        ? 'bg-[#1877F2]/15 dark:bg-[#1877F2]/25'
+                        : 'bg-slate-200/70 dark:bg-slate-800/80'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                  <div className="relative flex items-center justify-between gap-3 text-[15px]">
+                    <span className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      {isSelected && <Check className="w-4 h-4 text-[#1877F2] shrink-0" />}
+                      <span>{optLabel}</span>
+                    </span>
+                    <span className="text-sm font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                      {pct}% ({count})
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+            <p className="text-sm text-slate-500 dark:text-slate-400 tabular-nums px-1">
+              {totalVotes} {t.votesCount}
+              {myVote !== null ? ` · ${t.pollYourVote}` : ''}
+            </p>
+          </div>
+        );
+      })()}
 
       {/* Counts Bar */}
       <div className="px-4 py-2.5 flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
@@ -796,7 +885,7 @@ export function PostCard({
               onChange={(e) => setCommentText(e.target.value)}
               maxLength={SCHEMA_LIMITS.COMMENT_MAX}
               placeholder={t.writeComment}
-              className="flex-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2 text-[15px] text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+              className="flex-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-4 py-2 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
             />
             <button
               type="submit"
@@ -824,11 +913,11 @@ export function PostCard({
                       <button
                         type="button"
                         onClick={() => onOpenProfile(c.authorId)}
-                        className="text-[13px] font-bold text-slate-900 dark:text-white hover:underline block cursor-pointer"
+                        className="text-sm font-bold text-slate-900 dark:text-white hover:underline block cursor-pointer"
                       >
                         {c.authorName}
                       </button>
-                      <p className="text-[15px] text-slate-800 dark:text-slate-100 break-words leading-snug">
+                      <p className="text-base text-slate-800 dark:text-slate-100 break-words leading-snug">
                         {c.text}
                       </p>
                     </div>

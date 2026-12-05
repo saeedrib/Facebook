@@ -30,7 +30,7 @@ import type {
   Post,
   PublicProfile,
 } from '../types';
-import { Avatar, SafeImage } from './MediaPrimitives';
+import { Avatar, SafeImage, VerifiedBadge } from './MediaPrimitives';
 import { PostCard } from './PostCard';
 
 interface ProfileViewProps {
@@ -359,8 +359,13 @@ export function ProfileView({
                 )}
               </div>
               <div className="pb-1 space-y-1">
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
-                  {viewedProfile.displayName}
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                  <span>{viewedProfile.displayName}</span>
+                  <VerifiedBadge
+                    verified={viewedProfile.isVerified}
+                    size="md"
+                    label={t.verifiedAccount}
+                  />
                 </h1>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
                   <span>@{viewedProfile.handle}</span>
@@ -450,7 +455,7 @@ export function ProfileView({
                 key={tab}
                 type="button"
                 onClick={() => setSubTab(tab)}
-                className={`py-2 text-sm font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`py-2 text-base font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                   subTab === tab
                     ? 'border-[#1877F2] text-[#1877F2]'
                     : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -471,7 +476,7 @@ export function ProfileView({
       {subTab === 'posts' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <aside className="lg:col-span-5 bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-            <h2 className="font-display font-bold text-lg text-slate-900 dark:text-white">
+            <h2 className="font-display font-bold text-xl text-slate-900 dark:text-white">
               {t.aboutTitle}
             </h2>
             {viewedProfile.bio && (
@@ -479,7 +484,7 @@ export function ProfileView({
                 {viewedProfile.bio}
               </p>
             )}
-            <div className="space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+            <div className="space-y-2.5 text-base text-slate-600 dark:text-slate-300">
               {viewedProfile.workplace && (
                 <div className="flex items-center gap-2.5">
                   <Briefcase className="w-4 h-4 text-slate-400 shrink-0" />
@@ -505,6 +510,7 @@ export function ProfileView({
                 <PostCard
                   key={p.id}
                   post={p}
+                  authorVerified={viewedProfile.isVerified}
                   currentUser={currentUser}
                   language={language}
                   onOpenProfile={onOpenProfile}
@@ -557,10 +563,11 @@ export function ProfileView({
                 >
                   <Avatar src={friend.avatarUrl} name={friend.displayName} size="md" />
                   <div className="min-w-0">
-                    <p className="font-semibold text-sm text-slate-900 dark:text-white truncate">
-                      {friend.displayName}
+                    <p className="font-semibold text-base text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                      <span className="truncate">{friend.displayName}</span>
+                      <VerifiedBadge verified={friend.isVerified} label={t.verifiedAccount} />
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                       {friend.location || `@${friend.handle}`}
                     </p>
                   </div>

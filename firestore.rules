@@ -58,6 +58,11 @@ service cloud.firestore {
           || val.matches('^(https://|http://|chunked://[a-zA-Z0-9_\\-]+$|data:video/(mp4|webm|quicktime);base64,).*'));
     }
 
+    function isSafeWebUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen
+        && (val == '' || val.matches('^(https://|http://).*'));
+    }
+
     // --- Validation Blueprints ---
     function isValidAdminUser(data) {
       return data.keys().hasAll(['uid', 'email', 'createdAt'])
@@ -76,7 +81,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'firstName', 'lastName', 'displayName', 'handle', 'bio',
           'avatarUrl', 'coverUrl', 'location', 'workplace', 'gender',
-          'bgColor', 'isPublic', 'createdAt', 'updatedAt'
+          'bgColor', 'isPublic', 'isVerified', 'createdAt', 'updatedAt'
         ])
         && isValidShortId(data.uid)
         && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 40
@@ -91,6 +96,7 @@ service cloud.firestore {
         && data.gender in ['male', 'female', 'other', 'unspecified']
         && data.bgColor is string && data.bgColor.size() <= 20
         && data.isPublic is bool
+        && (!('isVerified' in data) || data.isVerified is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -107,6 +113,17 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPollOptions(opts) {
+      return opts is list && (
+        opts.size() == 0
+        || (opts.size() >= 2 && opts.size() <= 4
+          && opts[0] is string && opts[0].size() >= 1 && opts[0].size() <= 100
+          && opts[1] is string && opts[1].size() >= 1 && opts[1].size() <= 100
+          && (opts.size() < 3 || (opts[2] is string && opts[2].size() >= 1 && opts[2].size() <= 100))
+          && (opts.size() < 4 || (opts[3] is string && opts[3].size() >= 1 && opts[3].size() <= 100)))
+      );
+    }
+
     function isValidPost(data) {
       return data.keys().hasAll([
           'id', 'authorId', 'authorName', 'authorAvatar', 'content', 'imageUrl',
@@ -118,7 +135,7 @@ service cloud.firestore {
           'id', 'authorId', 'authorName', 'authorAvatar', 'content', 'imageUrl',
           'videoUrl', 'bgStyle', 'visibility', 'contextType', 'contextId', 'contextName',
           'feeling', 'location', 'likesCount', 'commentsCount',
-          'sharesCount', 'createdAt', 'updatedAt'
+          'sharesCount', 'pollOptions', 'createdAt', 'updatedAt'
         ])
         && isValidShortId(data.id)
         && isValidShortId(data.authorId)
@@ -138,6 +155,73 @@ service cloud.firestore {
         && data.likesCount is int && data.likesCount >= 0
         && data.commentsCount is int && data.commentsCount >= 0
         && data.sharesCount is int && data.sharesCount >= 0
+        && (!('pollOptions' in data) || isValidPollOptions(data.pollOptions))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPollVote(data) {
+      return data.keys().hasAll(['userId', 'postId', 'optionIndex', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'postId', 'optionIndex', 'createdAt', 'updatedAt'])
+        && isValidShortId(data.userId)
+        && isValidShortId(data.postId)
+        && data.optionIndex is int && data.optionIndex >= 0 && data.optionIndex < 4
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketListing(data) {
+      return data.keys().hasAll([
+          'id', 'sellerId', 'sellerName', 'sellerAvatar', 'kind', 'title',
+          'category', 'priceLabel', 'location', 'description', 'imageUrl',
+          'contactPhone', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sellerId', 'sellerName', 'sellerAvatar', 'kind', 'title',
+          'category', 'priceLabel', 'location', 'description', 'imageUrl',
+          'contactPhone', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidShortId(data.id)
+        && isValidShortId(data.sellerId)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80
+        && isSafeImageRef(data.sellerAvatar, 32000)
+        && data.kind in ['product', 'service']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 40
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 80
+        && data.description is string && data.description.size() <= 600
+        && isSafeImageRef(data.imageUrl, 160000)
+        && data.contactPhone is string && data.contactPhone.size() <= 30
+        && data.status in ['active', 'sold']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOpportunityItem(data) {
+      return data.keys().hasAll([
+          'id', 'authorId', 'authorName', 'authorAvatar', 'kind', 'title',
+          'organization', 'category', 'location', 'deadlineOrDate', 'externalUrl',
+          'description', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorId', 'authorName', 'authorAvatar', 'kind', 'title',
+          'organization', 'category', 'location', 'deadlineOrDate', 'externalUrl',
+          'description', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidShortId(data.id)
+        && isValidShortId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && isSafeImageRef(data.authorAvatar, 32000)
+        && data.kind in ['job', 'event']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.organization is string && data.organization.size() >= 1 && data.organization.size() <= 80
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 80
+        && data.deadlineOrDate is string && data.deadlineOrDate.size() >= 1 && data.deadlineOrDate.size() <= 60
+        && isSafeWebUrl(data.externalUrl, 500)
+        && data.description is string && data.description.size() <= 800
+        && data.status in ['open', 'closed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -392,19 +476,25 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.isPublic == true || isBootstrappedAdmin());
       allow create: if isSignedIn() && isValidShortId(userId) && isOwner(userId)
         && isValidPublicProfile(incoming())
+        && (!('isVerified' in incoming()) || incoming().isVerified == false)
         && incoming().uid == userId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isSignedIn() && isValidShortId(userId) && (isOwner(userId) || isAdmin())
+      allow update: if isSignedIn() && isValidShortId(userId)
         && isValidPublicProfile(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'firstName', 'lastName', 'displayName', 'handle', 'bio',
-          'avatarUrl', 'coverUrl', 'location', 'workplace', 'gender',
-          'bgColor', 'isPublic', 'updatedAt'
-        ]);
+        && (
+          ((isOwner(userId) || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'firstName', 'lastName', 'displayName', 'handle', 'bio',
+              'avatarUrl', 'coverUrl', 'location', 'workplace', 'gender',
+              'bgColor', 'isPublic', 'updatedAt'
+            ]))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'updatedAt']))
+        );
       allow delete: if false;
     }
 
@@ -521,6 +611,32 @@ service cloud.firestore {
           && (existing().authorId == request.auth.uid
             || get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid
             || isAdmin());
+      }
+
+      // Poll votes subcollection
+      match /pollVotes/{userId} {
+        allow get: if isSignedIn() && isValidShortId(postId) && isValidShortId(userId)
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow list: if isSignedIn() && resource.data.postId == postId;
+        allow create: if isSignedIn() && isValidShortId(postId) && isValidShortId(userId)
+          && userId == request.auth.uid
+          && isValidPollVote(incoming())
+          && incoming().userId == request.auth.uid
+          && incoming().postId == postId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if isSignedIn() && isValidShortId(postId) && isValidShortId(userId)
+          && userId == request.auth.uid
+          && isValidPollVote(incoming())
+          && incoming().userId == existing().userId
+          && incoming().postId == existing().postId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['optionIndex', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidShortId(postId) && isValidShortId(userId)
+          && (userId == request.auth.uid || isAdmin())
+          && exists(/databases/$(database)/documents/posts/$(postId));
       }
     }
 
@@ -794,6 +910,60 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidShortId(uploadId) && isValidShortId(chunkId)
           && (get(/databases/$(database)/documents/videoUploads/$(uploadId)).data.ownerId == request.auth.uid || isAdmin());
       }
+    }
+
+    // Community Marketplace & Services
+    match /marketListings/{listingId} {
+      allow get: if isSignedIn() && isValidShortId(listingId);
+      allow list: if isSignedIn() && resource.data.kind in ['product', 'service'];
+      allow create: if isSignedIn() && isValidShortId(listingId)
+        && isValidMarketListing(incoming())
+        && incoming().id == listingId
+        && incoming().sellerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidShortId(listingId)
+        && isValidMarketListing(incoming())
+        && (existing().sellerId == request.auth.uid || isAdmin())
+        && incoming().id == existing().id
+        && incoming().sellerId == existing().sellerId
+        && incoming().kind == existing().kind
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'priceLabel', 'location', 'description',
+          'imageUrl', 'contactPhone', 'status', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidShortId(listingId)
+        && (existing().sellerId == request.auth.uid || isAdmin());
+    }
+
+    // Jobs, Scholarships & Community Events
+    match /opportunities/{itemId} {
+      allow get: if isSignedIn() && isValidShortId(itemId);
+      allow list: if isSignedIn() && resource.data.kind in ['job', 'event'];
+      allow create: if isSignedIn() && isValidShortId(itemId)
+        && isValidOpportunityItem(incoming())
+        && incoming().id == itemId
+        && incoming().authorId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidShortId(itemId)
+        && isValidOpportunityItem(incoming())
+        && (existing().authorId == request.auth.uid || isAdmin())
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().kind == existing().kind
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'organization', 'category', 'location', 'deadlineOrDate',
+          'externalUrl', 'description', 'status', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidShortId(itemId)
+        && (existing().authorId == request.auth.uid || isAdmin());
     }
   }
 }

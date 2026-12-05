@@ -1,7 +1,7 @@
 import { MessageCircle, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
 import { TRANSLATIONS } from '../lib/i18n';
 import type { Friendship, LanguageCode, PublicProfile } from '../types';
-import { Avatar } from './MediaPrimitives';
+import { Avatar, VerifiedBadge } from './MediaPrimitives';
 
 interface FriendsViewProps {
   currentUser: PublicProfile;
@@ -76,10 +76,11 @@ export function FriendsView({
                   >
                     <Avatar src={sender.avatarUrl} name={sender.displayName} size="lg" />
                     <div className="min-w-0">
-                      <p className="font-display font-semibold text-sm text-slate-900 dark:text-white truncate">
-                        {sender.displayName}
+                      <p className="font-display font-semibold text-base text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                        <span className="truncate">{sender.displayName}</span>
+                        <VerifiedBadge verified={sender.isVerified} label={t.verifiedAccount} />
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                         {sender.location || `@${sender.handle}`}
                       </p>
                     </div>
@@ -88,14 +89,14 @@ export function FriendsView({
                     <button
                       type="button"
                       onClick={() => onAcceptRequest(req)}
-                      className="px-3 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      className="px-3 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
                     >
                       {t.accept}
                     </button>
                     <button
                       type="button"
                       onClick={() => onRemoveFriendship(req.id)}
-                      className="px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      className="px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold cursor-pointer whitespace-nowrap"
                     >
                       {t.decline}
                     </button>
@@ -137,10 +138,11 @@ export function FriendsView({
                   >
                     <Avatar src={friend.avatarUrl} name={friend.displayName} size="lg" />
                     <div className="min-w-0">
-                      <p className="font-display font-semibold text-sm text-slate-900 dark:text-white truncate">
-                        {friend.displayName}
+                      <p className="font-display font-semibold text-base text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                        <span className="truncate">{friend.displayName}</span>
+                        <VerifiedBadge verified={friend.isVerified} label={t.verifiedAccount} />
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                         {friend.workplace || friend.location || `@${friend.handle}`}
                       </p>
                     </div>
@@ -149,9 +151,9 @@ export function FriendsView({
                     <button
                       type="button"
                       onClick={() => onStartMessage(friend.uid)}
-                      className="flex-1 px-3 py-2 rounded-lg bg-[#1877F2]/10 hover:bg-[#1877F2]/20 text-[#1877F2] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="flex-1 px-3 py-2 rounded-lg bg-[#1877F2]/10 hover:bg-[#1877F2]/20 text-[#1877F2] text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
-                      <MessageCircle className="w-3.5 h-3.5" />
+                      <MessageCircle className="w-4 h-4" />
                       <span>{t.message}</span>
                     </button>
                     <button
@@ -200,23 +202,24 @@ export function FriendsView({
                   >
                     <Avatar src={target.avatarUrl} name={target.displayName} size="lg" />
                     <div className="min-w-0">
-                      <p className="font-display font-semibold text-sm text-slate-900 dark:text-white truncate">
-                        {target.displayName}
+                      <p className="font-display font-semibold text-base text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                        <span className="truncate">{target.displayName}</span>
+                        <VerifiedBadge verified={target.isVerified} label={t.verifiedAccount} />
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                         {target.location || t.mutualCommunity}
                       </p>
                     </div>
                   </button>
                   <div className="flex items-center gap-2">
-                    <span className="flex-1 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5">
-                      <UserCheck className="w-3.5 h-3.5" />
+                    <span className="flex-1 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-sm font-semibold flex items-center justify-center gap-1.5">
+                      <UserCheck className="w-4 h-4" />
                       <span>{t.requestSent}</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => onRemoveFriendship(req.id)}
-                      className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 text-xs font-semibold cursor-pointer"
+                      className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 text-sm font-semibold cursor-pointer"
                       aria-label={t.cancel}
                     >
                       <X className="w-4 h-4" />
@@ -238,10 +241,11 @@ export function FriendsView({
                 >
                   <Avatar src={person.avatarUrl} name={person.displayName} size="lg" />
                   <div className="min-w-0">
-                    <p className="font-display font-semibold text-sm text-slate-900 dark:text-white truncate">
-                      {person.displayName}
+                    <p className="font-display font-semibold text-base text-slate-900 dark:text-white flex items-center gap-1 truncate">
+                      <span className="truncate">{person.displayName}</span>
+                      <VerifiedBadge verified={person.isVerified} label={t.verifiedAccount} />
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
                       {person.location || `@${person.handle}`}
                     </p>
                   </div>
@@ -250,9 +254,9 @@ export function FriendsView({
                   <button
                     type="button"
                     onClick={() => onSendRequest(person.uid)}
-                    className="flex-1 px-3 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="flex-1 px-3 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    <UserPlus className="w-3.5 h-3.5" />
+                    <UserPlus className="w-4 h-4" />
                     <span>{t.addFriend}</span>
                   </button>
                   <button

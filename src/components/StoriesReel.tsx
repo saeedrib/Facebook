@@ -112,7 +112,7 @@ export function StoriesReel({
               <span className="absolute -top-4 w-8 h-8 rounded-full bg-[#1877F2] text-white border-4 border-white dark:border-[#181F29] flex items-center justify-center">
                 <Plus className="w-4 h-4" />
               </span>
-              <span className="text-xs font-semibold text-slate-900 dark:text-white text-center line-clamp-1">
+              <span className="text-sm font-semibold text-slate-900 dark:text-white text-center line-clamp-1">
                 {t.addStory}
               </span>
             </div>
@@ -140,7 +140,7 @@ export function StoriesReel({
                   />
                 ) : (
                   <div className="absolute inset-0 flex items-center justify-center p-3">
-                    <p className="text-white text-xs font-semibold text-center line-clamp-4 leading-snug">
+                    <p className="text-white text-sm font-semibold text-center line-clamp-4 leading-snug">
                       {story.caption}
                     </p>
                   </div>
@@ -155,7 +155,7 @@ export function StoriesReel({
                 </div>
 
                 <div className="absolute bottom-2.5 left-2.5 right-2.5">
-                  <p className="text-white text-xs font-semibold truncate">
+                  <p className="text-white text-sm font-semibold truncate">
                     {story.authorName}
                   </p>
                 </div>
@@ -337,7 +337,7 @@ export function StoriesReel({
             </div>
 
             <div className="relative z-10 p-5">
-              <p className="text-white text-base font-medium leading-relaxed">
+              <p className="text-white text-lg font-medium leading-relaxed">
                 {activeStory.caption}
               </p>
             </div>
