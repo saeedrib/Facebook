@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { GALLERY_PRESETS } from '../lib/assets';
 import { TRANSLATIONS } from '../lib/i18n';
@@ -10,6 +10,7 @@ import { Avatar, SafeImage } from './MediaPrimitives';
 interface StoriesReelProps {
   stories: Story[];
   currentUser: PublicProfile;
+  profiles?: PublicProfile[];
   language: LanguageCode;
   onCreateStory: (payload: {
     caption: string;
@@ -29,12 +30,17 @@ const BG_MAP: Record<Exclude<StoryBgStyle, 'photo'>, string> = {
 export function StoriesReel({
   stories,
   currentUser,
+  profiles = [],
   language,
   onCreateStory,
   onDeleteStory,
 }: StoriesReelProps) {
   const t = TRANSLATIONS[language];
   const { pushOverlay, dismissOverlay } = useBackNavigation();
+  const profileMap = useMemo(
+    () => new Map(profiles.map((p) => [p.uid, p])),
+    [profiles]
+  );
   const [composerOpen, setComposerOpen] = useState(false);
   const [activeStory, setActiveStory] = useState<Story | null>(null);
   const [caption, setCaption] = useState('');
@@ -124,6 +130,12 @@ export function StoriesReel({
               story.bgStyle !== 'photo' && !story.mediaUrl
                 ? BG_MAP[story.bgStyle] || BG_MAP.cobalt
                 : 'bg-slate-900';
+            const liveAuthor =
+              story.authorId === currentUser.uid
+                ? currentUser
+                : profileMap.get(story.authorId);
+            const authorName = liveAuthor?.displayName || story.authorName;
+            const authorAvatar = liveAuthor ? liveAuthor.avatarUrl : story.authorAvatar;
 
             return (
               <button
@@ -150,13 +162,13 @@ export function StoriesReel({
 
                 <div className="absolute top-2.5 left-2.5">
                   <div className="p-0.5 rounded-full bg-[#1877F2]">
-                    <Avatar src={story.authorAvatar} name={story.authorName} size="xs" />
+                    <Avatar src={authorAvatar} name={authorName} size="xs" />
                   </div>
                 </div>
 
                 <div className="absolute bottom-2.5 left-2.5 right-2.5">
                   <p className="text-white text-sm font-semibold truncate">
-                    {story.authorName}
+                    {authorName}
                   </p>
                 </div>
               </button>
@@ -298,18 +310,28 @@ export function StoriesReel({
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/60" />
 
-            <div className="relative z-10 p-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Avatar src={activeStory.authorAvatar} name={activeStory.authorName} size="sm" />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-white truncate">
-                    {activeStory.authorName}
-                  </p>
-                  <p className="text-xs text-white/75 tabular-nums">
-                    {formatRelativeTime(activeStory.createdAt, language)}
-                  </p>
-                </div>
-              </div>
+            {(() => {
+              const activeAuthor =
+                activeStory.authorId === currentUser.uid
+                  ? currentUser
+                  : profileMap.get(activeStory.authorId);
+              const activeAuthorName = activeAuthor?.displayName || activeStory.authorName;
+              const activeAuthorAvatar = activeAuthor
+                ? activeAuthor.avatarUrl
+                : activeStory.authorAvatar;
+              return (
+                <div className="relative z-10 p-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Avatar src={activeAuthorAvatar} name={activeAuthorName} size="sm" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">
+                        {activeAuthorName}
+                      </p>
+                      <p className="text-xs text-white/75 tabular-nums">
+                        {formatRelativeTime(activeStory.createdAt, language)}
+                      </p>
+                    </div>
+                  </div>
 
               <div className="flex items-center gap-1.5">
                 {activeStory.authorId === currentUser.uid && (
@@ -335,6 +357,8 @@ export function StoriesReel({
                 </button>
               </div>
             </div>
+              );
+            })()}
 
             <div className="relative z-10 p-5">
               <p className="text-white text-lg font-medium leading-relaxed">

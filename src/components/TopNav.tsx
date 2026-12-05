@@ -1,20 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Check,
   CheckCheck,
-  Grid3x3,
-  Home,
   Languages,
-  Layers,
   LogOut,
-  MessageCircle,
   Moon,
   Plus,
   Share2,
   Shield,
   Sun,
-  Users,
 } from 'lucide-react';
 import { TRANSLATIONS } from '../lib/i18n';
 import { useBackNavigation } from '../lib/BackNavigationContext';
@@ -24,8 +19,161 @@ import type { AppNotification, LanguageCode, NavTab, PublicProfile } from '../ty
 import { Avatar, VerifiedBadge } from './MediaPrimitives';
 import { PWAInstallButton } from './PWAControls';
 
+type PaintedNavId = 'feed' | 'friends' | 'groups' | 'messages' | 'tools';
+
+function PaintedNavIcon({
+  id,
+  active,
+  className = 'w-7 h-7',
+}: {
+  id: PaintedNavId;
+  active: boolean;
+  className?: string;
+}) {
+  const uid = useId().replace(/:/g, '');
+  const opacityClass = active ? 'opacity-100 scale-105' : 'opacity-90';
+
+  if (id === 'feed') {
+    const gradId = `nav-home-${uid}`;
+    return (
+      <svg
+        viewBox="0 0 28 28"
+        fill="none"
+        aria-hidden="true"
+        className={`${className} transition-transform duration-150 ${opacityClass}`}
+      >
+        <defs>
+          <linearGradient id={gradId} x1="4" y1="3" x2="24" y2="25" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#4F9CF9" />
+            <stop offset="100%" stopColor="#1877F2" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M14 3.2L3.5 11.7C2.9 12.2 3.25 13.2 4.05 13.2H6V22.8C6 23.9 6.9 24.8 8 24.8H20C21.1 24.8 22 23.9 22 22.8V13.2H23.95C24.75 13.2 25.1 12.2 24.5 11.7L14 3.2Z"
+          fill={`url(#${gradId})`}
+        />
+        <path
+          d="M11.2 24.8V17.4C11.2 16.5 11.9 15.8 12.8 15.8H15.2C16.1 15.8 16.8 16.5 16.8 17.4V24.8H11.2Z"
+          fill="#FFFFFF"
+        />
+        <circle cx="14" cy="11.2" r="1.8" fill="#DBEAFE" />
+      </svg>
+    );
+  }
+
+  if (id === 'friends') {
+    const gradFront = `nav-fr-f-${uid}`;
+    const gradBack = `nav-fr-b-${uid}`;
+    return (
+      <svg
+        viewBox="0 0 28 28"
+        fill="none"
+        aria-hidden="true"
+        className={`${className} transition-transform duration-150 ${opacityClass}`}
+      >
+        <defs>
+          <linearGradient id={gradFront} x1="4" y1="4" x2="18" y2="24" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#34D399" />
+            <stop offset="100%" stopColor="#059669" />
+          </linearGradient>
+          <linearGradient id={gradBack} x1="14" y1="6" x2="25" y2="23" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#38BDF8" />
+            <stop offset="100%" stopColor="#0284C7" />
+          </linearGradient>
+        </defs>
+        <circle cx="19.2" cy="9.5" r="3.4" fill={`url(#${gradBack})`} />
+        <path
+          d="M15.8 22.8C15.8 19.3 18.2 16.8 21.1 16.8C23.5 16.8 25.5 18.6 25.8 21.4C25.9 22.1 25.3 22.8 24.5 22.8H15.8Z"
+          fill={`url(#${gradBack})`}
+        />
+        <circle cx="10.4" cy="9.2" r="4.2" fill={`url(#${gradFront})`} />
+        <path
+          d="M3 22.2C3 17.9 6.3 14.8 10.4 14.8C14.5 14.8 17.8 17.9 17.8 22.2C17.8 23.1 17.1 23.8 16.2 23.8H4.6C3.7 23.8 3 23.1 3 22.2Z"
+          fill={`url(#${gradFront})`}
+        />
+        <circle cx="9.1" cy="8.1" r="1.1" fill="#D1FAE5" opacity="0.7" />
+      </svg>
+    );
+  }
+
+  if (id === 'groups') {
+    const gradId = `nav-grp-${uid}`;
+    return (
+      <svg
+        viewBox="0 0 28 28"
+        fill="none"
+        aria-hidden="true"
+        className={`${className} transition-transform duration-150 ${opacityClass}`}
+      >
+        <defs>
+          <linearGradient id={gradId} x1="3" y1="3" x2="25" y2="25" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#A78BFA" />
+            <stop offset="100%" stopColor="#6D28D9" />
+          </linearGradient>
+        </defs>
+        <circle cx="14" cy="14" r="11.5" fill={`url(#${gradId})`} />
+        <circle cx="14" cy="10.5" r="2.7" fill="#FFFFFF" />
+        <path
+          d="M9.4 20.6C9.4 17.9 11.4 16 14 16C16.6 16 18.6 17.9 18.6 20.6H9.4Z"
+          fill="#FFFFFF"
+        />
+        <circle cx="8.3" cy="12" r="1.9" fill="#EDE9FE" />
+        <path d="M5.6 19.6C5.7 17.8 7 16.5 8.8 16.3C8.2 17.4 7.9 18.5 7.9 19.6H5.6Z" fill="#EDE9FE" />
+        <circle cx="19.7" cy="12" r="1.9" fill="#EDE9FE" />
+        <path d="M22.4 19.6H20.1C20.1 18.5 19.8 17.4 19.2 16.3C21 16.5 22.3 17.8 22.4 19.6Z" fill="#EDE9FE" />
+      </svg>
+    );
+  }
+
+  if (id === 'messages') {
+    const gradId = `nav-msg-${uid}`;
+    return (
+      <svg
+        viewBox="0 0 28 28"
+        fill="none"
+        aria-hidden="true"
+        className={`${className} transition-transform duration-150 ${opacityClass}`}
+      >
+        <defs>
+          <linearGradient id={gradId} x1="4" y1="3" x2="24" y2="25" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#00C6FF" />
+            <stop offset="100%" stopColor="#006AFF" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M14 3C7.7 3 2.8 7.5 2.8 13.2C2.8 16.4 4.4 19.2 7 21.1V25L10.8 22.9C11.8 23.2 12.9 23.3 14 23.3C20.3 23.3 25.2 18.8 25.2 13.2C25.2 7.5 20.3 3 14 3Z"
+          fill={`url(#${gradId})`}
+        />
+        <path
+          d="M8.1 16.1L12.1 9.8L15.1 12.9L19.9 9.8L15.9 16.1L12.9 13L8.1 16.1Z"
+          fill="#FFFFFF"
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      viewBox="0 0 28 28"
+      fill="none"
+      aria-hidden="true"
+      className={`${className} transition-transform duration-150 ${opacityClass}`}
+    >
+      <rect x="3.5" y="3.5" width="9.5" height="9.5" rx="3" fill="#1877F2" />
+      <rect x="15" y="3.5" width="9.5" height="9.5" rx="3" fill="#10B981" />
+      <rect x="3.5" y="15" width="9.5" height="9.5" rx="3" fill="#F59E0B" />
+      <rect x="15" y="15" width="9.5" height="9.5" rx="3" fill="#F43F5E" />
+      <circle cx="8.25" cy="8.25" r="1.6" fill="#FFFFFF" opacity="0.85" />
+      <circle cx="19.75" cy="8.25" r="1.6" fill="#FFFFFF" opacity="0.85" />
+      <circle cx="8.25" cy="19.75" r="1.6" fill="#FFFFFF" opacity="0.85" />
+      <circle cx="19.75" cy="19.75" r="1.6" fill="#FFFFFF" opacity="0.85" />
+    </svg>
+  );
+}
+
 interface TopNavProps {
   profile: PublicProfile;
+  profiles?: PublicProfile[];
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onOpenComposer: () => void;
@@ -43,6 +191,7 @@ interface TopNavProps {
 
 export function TopNav({
   profile,
+  profiles = [],
   activeTab,
   onSelectTab,
   onOpenComposer,
@@ -59,6 +208,10 @@ export function TopNav({
 }: TopNavProps) {
   const t = TRANSLATIONS[language];
   const { pushOverlay, dismissOverlay } = useBackNavigation();
+  const profileMap = useMemo(
+    () => new Map(profiles.map((p) => [p.uid, p])),
+    [profiles]
+  );
   const [notifOpen, setNotifOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [copiedAppLink, setCopiedAppLink] = useState(false);
@@ -109,17 +262,16 @@ export function TopNav({
     activeTab === 'pages';
 
   const navItems: {
-    id: NavTab;
+    id: PaintedNavId;
     label: string;
-    icon: typeof Home;
     count?: number;
     activeMatch?: boolean;
   }[] = [
-    { id: 'feed', label: t.navHome, icon: Home },
-    { id: 'friends', label: t.navFriends, icon: Users, count: pendingRequestsCount },
-    { id: 'groups', label: t.navGroups, icon: Layers },
-    { id: 'messages', label: t.navMessages, icon: MessageCircle },
-    { id: 'tools', label: t.navTools, icon: Grid3x3, activeMatch: isToolSubTab },
+    { id: 'feed', label: t.navHome },
+    { id: 'friends', label: t.navFriends, count: pendingRequestsCount },
+    { id: 'groups', label: t.navGroups },
+    { id: 'messages', label: t.navMessages },
+    { id: 'tools', label: t.navTools, activeMatch: isToolSubTab },
   ];
 
   return (
@@ -144,7 +296,6 @@ export function TopNav({
           <nav className="hidden md:flex items-center gap-5 lg:gap-7 h-full">
             {navItems.map((item) => {
               const isActive = item.activeMatch ?? activeTab === item.id;
-              const Icon = item.icon;
               return (
                 <button
                   key={item.id}
@@ -156,7 +307,7 @@ export function TopNav({
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Icon className="w-5 h-5 shrink-0" strokeWidth={isActive ? 2.4 : 2} />
+                  <PaintedNavIcon id={item.id} active={isActive} className="w-5 h-5 shrink-0" />
                   <span>{item.label}</span>
                   {item.count !== undefined && item.count > 0 && (
                     <span className="tabular-nums text-xs font-bold text-[#1877F2]">
@@ -227,7 +378,20 @@ export function TopNav({
                       {t.noNotifications}
                     </p>
                   ) : (
-                    notifications.slice(0, 15).map((n) => (
+                    notifications.slice(0, 15).map((n) => {
+                      const liveActor =
+                        n.actorId === profile.uid ? profile : profileMap.get(n.actorId);
+                      const actorName = liveActor?.displayName || n.actorName;
+                      const actorAvatar = liveActor ? liveActor.avatarUrl : n.actorAvatar;
+                      const displayMsg =
+                        liveActor &&
+                        n.actorName &&
+                        liveActor.displayName !== n.actorName &&
+                        n.message.startsWith(n.actorName)
+                          ? `${liveActor.displayName}${n.message.slice(n.actorName.length)}`
+                          : n.message;
+
+                      return (
                       <button
                         key={n.id}
                         type="button"
@@ -250,17 +414,18 @@ export function TopNav({
                             : 'bg-[#1877F2]/5 dark:bg-[#1877F2]/10 hover:bg-[#1877F2]/10'
                         }`}
                       >
-                        <Avatar src={n.actorAvatar} name={n.actorName} size="sm" />
+                        <Avatar src={actorAvatar} name={actorName} size="sm" />
                         <div className="min-w-0 flex-1">
                           <p className="text-xs text-slate-800 dark:text-slate-200 leading-snug">
-                            {n.message}
+                            {displayMsg}
                           </p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                             {formatRelativeTime(n.createdAt, language)}
                           </p>
                         </div>
                       </button>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
@@ -420,7 +585,6 @@ export function TopNav({
         <div className="grid grid-cols-5 items-stretch px-1 py-1">
           {navItems.map((item) => {
             const isActive = item.activeMatch ?? activeTab === item.id;
-            const Icon = item.icon;
             return (
               <button
                 key={item.id}
@@ -429,21 +593,21 @@ export function TopNav({
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition-colors cursor-pointer min-w-0 ${
                   isActive
                     ? 'text-[#1877F2] bg-[#1877F2]/8'
-                    : 'text-slate-600 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800'
+                    : 'text-slate-700 dark:text-slate-300 active:bg-slate-100 dark:active:bg-slate-800'
                 }`}
               >
                 {isActive && (
                   <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#1877F2]" />
                 )}
                 <div className="relative flex items-center justify-center">
-                  <Icon className="w-7 h-7" strokeWidth={isActive ? 2.3 : 1.9} />
+                  <PaintedNavIcon id={item.id} active={isActive} className="w-[30px] h-[30px]" />
                   {item.count !== undefined && item.count > 0 && (
-                    <span className="absolute -top-1 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold tabular-nums flex items-center justify-center">
+                    <span className="absolute -top-1 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold tabular-nums flex items-center justify-center shadow-xs">
                       {item.count > 9 ? '9+' : item.count}
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] font-semibold leading-tight truncate max-w-full">
+                <span className={`text-[11px] leading-tight truncate max-w-full ${isActive ? 'font-bold' : 'font-semibold'}`}>
                   {item.label}
                 </span>
               </button>

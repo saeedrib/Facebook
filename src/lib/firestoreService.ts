@@ -13,6 +13,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -1538,6 +1539,7 @@ export async function updatePublicProfile(
     clampText(updates.displayName || `${firstName} ${lastName}`, SCHEMA_LIMITS.DISPLAY_NAME_MAX) ||
     'Member';
   const handle = sanitizeHandle(updates.handle, uid);
+  const avatarUrl = sanitizeUrl(updates.avatarUrl, SCHEMA_LIMITS.AVATAR_URL_MAX);
 
   try {
     await updateDoc(doc(db, 'profiles', uid), {
@@ -1550,13 +1552,48 @@ export async function updatePublicProfile(
       workplace: clampText(updates.workplace, SCHEMA_LIMITS.WORKPLACE_MAX),
       gender: updates.gender,
       bgColor: sanitizeBgColor(updates.bgColor),
-      avatarUrl: sanitizeUrl(updates.avatarUrl, SCHEMA_LIMITS.AVATAR_URL_MAX),
+      avatarUrl,
       coverUrl: sanitizeUrl(updates.coverUrl, SCHEMA_LIMITS.COVER_URL_MAX),
       isPublic: true,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `profiles/${uid}`);
+  }
+
+  if (auth.currentUser && auth.currentUser.uid === uid) {
+    await updateProfile(auth.currentUser, { displayName }).catch(() => {});
+  }
+
+  await syncAuthorIdentityAcrossOwnPosts(uid, displayName, avatarUrl);
+}
+
+async function syncAuthorIdentityAcrossOwnPosts(
+  uid: string,
+  displayName: string,
+  avatarUrl: string
+): Promise<void> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'posts'), where('authorId', '==', uid), limit(100))
+    );
+    const docsToUpdate = snap.docs.filter((d) => {
+      const data = d.data() as Partial<Post>;
+      return data.authorName !== displayName || (data.authorAvatar ?? '') !== avatarUrl;
+    });
+    if (docsToUpdate.length === 0) return;
+
+    const batch = writeBatch(db);
+    for (const d of docsToUpdate) {
+      batch.update(d.ref, {
+        authorName: displayName,
+        authorAvatar: avatarUrl,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch {
+    // Non-fatal background sync; live UI profile lookup also reflects updates immediately
   }
 }
 

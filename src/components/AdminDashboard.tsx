@@ -78,6 +78,10 @@ export function AdminDashboard({
     return new Map(allPrivates.map((p) => [p.uid, p]));
   }, [allPrivates]);
 
+  const profileMap = useMemo(() => {
+    return new Map(allProfiles.map((p) => [p.uid, p]));
+  }, [allProfiles]);
+
   const postCountByUid = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of posts) {
@@ -367,17 +371,21 @@ export function AdminDashboard({
           </div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {posts.slice(0, 25).map((post) => (
+            {posts.slice(0, 25).map((post) => {
+              const liveAuthor = profileMap.get(post.authorId);
+              const authorName = liveAuthor?.displayName || post.authorName;
+              const authorAvatar = liveAuthor ? liveAuthor.avatarUrl : post.authorAvatar;
+              return (
               <div
                 key={post.id}
                 className="px-5 py-3 flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/40"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <Avatar src={post.authorAvatar} name={post.authorName} size="xs" />
+                  <Avatar src={authorAvatar} name={authorName} size="xs" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 text-xs">
                       <span className="font-semibold text-slate-900 dark:text-white truncate">
-                        {post.authorName}
+                        {authorName}
                       </span>
                       <span aria-hidden="true" className="text-slate-400">·</span>
                       <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
@@ -428,7 +436,8 @@ export function AdminDashboard({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

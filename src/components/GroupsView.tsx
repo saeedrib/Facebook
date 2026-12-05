@@ -195,6 +195,7 @@ export function GroupsView({
                 <PostCard
                   key={post.id}
                   post={post}
+                  profiles={profiles}
                   authorVerified={authorVerified}
                   currentUser={currentUser}
                   language={language}

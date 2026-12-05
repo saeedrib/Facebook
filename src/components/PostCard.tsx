@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   Check,
   ChevronRight,
@@ -7,6 +7,7 @@ import {
   Film,
   Globe,
   Lock,
+  Maximize2,
   MessageSquare,
   MoreHorizontal,
   Repeat2,
@@ -16,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { POST_BG_OPTIONS, getVideoEmbedInfo } from '../lib/assets';
+import { useBackNavigation } from '../lib/BackNavigationContext';
 import {
   addPostComment,
   castPollVote,
@@ -41,11 +43,12 @@ import {
   type PostVisibility,
   type PublicProfile,
 } from '../types';
-import { Avatar, SafeImage, VerifiedBadge } from './MediaPrimitives';
+import { Avatar, ImageLightbox, SafeImage, VerifiedBadge } from './MediaPrimitives';
 
 interface PostCardProps {
   post: Post;
   currentUser: PublicProfile;
+  profiles?: PublicProfile[];
   language: LanguageCode;
   authorVerified?: boolean;
   onOpenProfile: (uid: string) => void;
@@ -286,12 +289,26 @@ function ChunkedVideoPlayer({
 export function PostCard({
   post,
   currentUser,
+  profiles = [],
   language,
   authorVerified,
   onOpenProfile,
 }: PostCardProps) {
   const t = TRANSLATIONS[language];
+  const { pushOverlay, dismissOverlay } = useBackNavigation();
   const shareMenuRef = useRef<HTMLDivElement>(null);
+
+  const profileMap = useMemo(
+    () => new Map(profiles.map((p) => [p.uid, p])),
+    [profiles]
+  );
+  const liveAuthor =
+    post.authorId === currentUser.uid ? currentUser : profileMap.get(post.authorId);
+  const displayAuthorName = liveAuthor?.displayName || post.authorName;
+  const displayAuthorAvatar = liveAuthor ? liveAuthor.avatarUrl : post.authorAvatar;
+  const effectiveAuthorVerified = authorVerified ?? Boolean(liveAuthor?.isVerified);
+
+  const [imageViewerOpen, setImageViewerOpen] = useState(false);
 
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [optimisticLike, setOptimisticLike] = useState<boolean | null>(null);
@@ -316,6 +333,16 @@ export function PostCard({
   const [sharing, setSharing] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string>('');
   const [actionError, setActionError] = useState('');
+
+  const openImageViewer = () => {
+    setImageViewerOpen(true);
+    pushOverlay(`post-image-${post.id}`, () => setImageViewerOpen(false));
+  };
+
+  const closeImageViewer = () => {
+    setImageViewerOpen(false);
+    dismissOverlay(`post-image-${post.id}`);
+  };
 
   const isAuthor = post.authorId === currentUser.uid;
   const isLiked = likedIds.has(currentUser.uid);
@@ -453,7 +480,7 @@ export function PostCard({
     setActionError('');
     setSharing(true);
     try {
-      await sharePostToFeed(post, currentUser);
+      await sharePostToFeed({ ...post, authorName: displayAuthorName }, currentUser);
       showShareStatus(t.sharedDone);
     } catch (err) {
       setActionError(
@@ -474,8 +501,8 @@ export function PostCard({
     try {
       await sharePost(post);
       const copyText = post.content
-        ? `${post.authorName}: ${post.content}`
-        : post.authorName;
+        ? `${displayAuthorName}: ${post.content}`
+        : displayAuthorName;
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(copyText).catch(() => {});
       }
@@ -501,7 +528,7 @@ export function PostCard({
             onClick={() => onOpenProfile(post.authorId)}
             className="shrink-0 rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-[#1877F2]"
           >
-            <Avatar src={post.authorAvatar} name={post.authorName} size="md" />
+            <Avatar src={displayAuthorAvatar} name={displayAuthorName} size="md" />
           </button>
 
           <div className="min-w-0">
@@ -511,8 +538,8 @@ export function PostCard({
                 onClick={() => onOpenProfile(post.authorId)}
                 className="font-display font-bold text-[17px] text-slate-900 dark:text-white hover:underline cursor-pointer inline-flex items-center gap-1 truncate"
               >
-                <span className="truncate">{post.authorName}</span>
-                <VerifiedBadge verified={authorVerified} label={t.verifiedAccount} />
+                <span className="truncate">{displayAuthorName}</span>
+                <VerifiedBadge verified={effectiveAuthorVerified} label={t.verifiedAccount} />
               </button>
               {post.contextType && post.contextType !== 'feed' && post.contextName && (
                 <span className="inline-flex items-center gap-1 text-[15px] font-semibold text-slate-600 dark:text-slate-300">
@@ -675,15 +702,23 @@ export function PostCard({
         ))
       )}
 
-      {/* Photo */}
+      {/* Photo (Tap to View & Save) */}
       {post.imageUrl && (
-        <div className="bg-slate-100 dark:bg-slate-900 max-h-[520px] overflow-hidden border-y border-slate-100 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={openImageViewer}
+          aria-label={t.viewPhoto}
+          className="relative block w-full bg-slate-100 dark:bg-slate-900 max-h-[520px] overflow-hidden border-y border-slate-100 dark:border-slate-800 cursor-zoom-in group"
+        >
           <SafeImage
             src={post.imageUrl}
-            alt={post.content.slice(0, 80) || post.authorName}
-            className="w-full max-h-[520px] object-cover"
+            alt={post.content.slice(0, 80) || displayAuthorName}
+            className="w-full max-h-[520px] object-cover group-hover:scale-[1.01] transition-transform duration-200"
           />
-        </div>
+          <span className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-black/55 text-white/95 backdrop-blur-xs flex items-center justify-center opacity-80 group-hover:opacity-100 transition-opacity shadow">
+            <Maximize2 className="w-4 h-4" />
+          </span>
+        </button>
       )}
 
       {/* Video */}
@@ -692,7 +727,7 @@ export function PostCard({
           {videoInfo.kind === 'iframe' ? (
             <IframeVideoPlayer
               src={videoInfo.src}
-              title={`Video by ${post.authorName}`}
+              title={`Video by ${displayAuthorName}`}
               provider={videoInfo.provider}
             />
           ) : videoInfo.kind === 'chunked' && videoInfo.uploadId ? (
@@ -899,23 +934,36 @@ export function PostCard({
 
           {comments.length > 0 && (
             <div className="space-y-2.5">
-              {comments.map((c) => (
+              {comments.map((c) => {
+                const liveCommentAuthor =
+                  c.authorId === currentUser.uid
+                    ? currentUser
+                    : profileMap.get(c.authorId);
+                const commentAuthorName = liveCommentAuthor?.displayName || c.authorName;
+                const commentAuthorAvatar = liveCommentAuthor
+                  ? liveCommentAuthor.avatarUrl
+                  : c.authorAvatar;
+                return (
                 <div key={c.id} className="flex items-start gap-2.5">
                   <button
                     type="button"
                     onClick={() => onOpenProfile(c.authorId)}
                     className="shrink-0 cursor-pointer"
                   >
-                    <Avatar src={c.authorAvatar} name={c.authorName} size="xs" />
+                    <Avatar src={commentAuthorAvatar} name={commentAuthorName} size="xs" />
                   </button>
                   <div className="flex-1 min-w-0">
                     <div className="inline-block rounded-2xl bg-[#F0F2F5] dark:bg-slate-800 px-3.5 py-2 max-w-full">
                       <button
                         type="button"
                         onClick={() => onOpenProfile(c.authorId)}
-                        className="text-sm font-bold text-slate-900 dark:text-white hover:underline block cursor-pointer"
+                        className="text-sm font-bold text-slate-900 dark:text-white hover:underline inline-flex items-center gap-1 cursor-pointer"
                       >
-                        {c.authorName}
+                        <span>{commentAuthorName}</span>
+                        <VerifiedBadge
+                          verified={liveCommentAuthor?.isVerified}
+                          label={t.verifiedAccount}
+                        />
                       </button>
                       <p className="text-base text-slate-800 dark:text-slate-100 break-words leading-snug">
                         {c.text}
@@ -947,10 +995,25 @@ export function PostCard({
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
+      )}
+
+      {imageViewerOpen && post.imageUrl && (
+        <ImageLightbox
+          src={post.imageUrl}
+          alt={post.content.slice(0, 80) || displayAuthorName}
+          authorName={displayAuthorName}
+          authorAvatar={displayAuthorAvatar}
+          saveLabel={t.savePhoto}
+          savingLabel={t.savingPhoto}
+          savedLabel={t.photoSaved}
+          closeLabel={t.close}
+          onClose={closeImageViewer}
+        />
       )}
     </article>
   );

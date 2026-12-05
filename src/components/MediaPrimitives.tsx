@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, ImageOff } from 'lucide-react';
+import { BadgeCheck, Check, Download, ImageOff, X } from 'lucide-react';
 
 interface AvatarProps {
   src?: string | null;
@@ -123,5 +123,157 @@ export function VerifiedBadge({
         aria-hidden="true"
       />
     </span>
+  );
+}
+
+interface ImageLightboxProps {
+  src: string;
+  alt: string;
+  authorName?: string;
+  authorAvatar?: string;
+  saveLabel: string;
+  savingLabel: string;
+  savedLabel: string;
+  closeLabel: string;
+  onClose: () => void;
+}
+
+export function ImageLightbox({
+  src,
+  alt,
+  authorName,
+  authorAvatar,
+  saveLabel,
+  savingLabel,
+  savedLabel,
+  closeLabel,
+  onClose,
+}: ImageLightboxProps) {
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const triggerDownload = (href: string, filename: string) => {
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = filename;
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleSavePhoto = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (saveState === 'saving') return;
+    setSaveState('saving');
+
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const extMatch = src.match(/^data:image\/(png|jpeg|jpg|webp)/i) || src.match(/\.(png|jpe?g|webp)(\?|$)/i);
+    const ext = extMatch?.[1]?.toLowerCase() === 'jpeg' ? 'jpg' : extMatch?.[1]?.toLowerCase() || 'jpg';
+    const filename = `all-in-one-${timestamp}.${ext}`;
+
+    try {
+      if (src.startsWith('data:image/')) {
+        triggerDownload(src, filename);
+      } else {
+        try {
+          const response = await fetch(src, { mode: 'cors' });
+          if (!response.ok) throw new Error('Fetch failed');
+          const blob = await response.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          triggerDownload(objectUrl, filename);
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+        } catch {
+          triggerDownload(src, filename);
+        }
+      }
+      setSaveState('saved');
+      setTimeout(() => setSaveState('idle'), 2400);
+    } catch {
+      setSaveState('idle');
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt}
+      className="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between"
+      onClick={onClose}
+    >
+      {/* Top Bar */}
+      <div
+        className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6 bg-gradient-to-b from-black/80 to-transparent"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          {authorName && (
+            <>
+              <Avatar src={authorAvatar} name={authorName} size="sm" />
+              <span className="text-sm sm:text-base font-semibold text-white truncate">
+                {authorName}
+              </span>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleSavePhoto}
+            disabled={saveState === 'saving'}
+            className={`px-3.5 py-2 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+              saveState === 'saved'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-[#1877F2] hover:bg-[#166FE5] text-white'
+            }`}
+          >
+            {saveState === 'saved' ? (
+              <Check className="w-4 h-4 shrink-0" />
+            ) : (
+              <Download className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              {saveState === 'saved'
+                ? savedLabel
+                : saveState === 'saving'
+                  ? savingLabel
+                  : saveLabel}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={closeLabel}
+            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Image Stage */}
+      <div className="flex-1 flex items-center justify-center p-3 sm:p-6 overflow-hidden">
+        <img
+          src={src}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          onClick={(e) => e.stopPropagation()}
+          className="max-h-[82dvh] max-w-full w-auto h-auto object-contain rounded-lg select-none shadow-2xl"
+        />
+      </div>
+
+      {/* Subtle Bottom Safe Spacer */}
+      <div className="h-4 pb-[env(safe-area-inset-bottom)]" />
+    </div>
   );
 }

@@ -344,17 +344,19 @@ function AllInOneApp() {
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const map = new Map(profiles.map((p) => [p.uid, p]));
     return posts.filter((post) => {
       if (feedFilter === 'photos' && !post.imageUrl && !post.videoUrl) return false;
       if (feedFilter === 'mine' && post.authorId !== currentProfile?.uid) return false;
       if (!q) return true;
+      const liveAuthorName = map.get(post.authorId)?.displayName || post.authorName;
       return (
         post.content.toLowerCase().includes(q) ||
-        post.authorName.toLowerCase().includes(q) ||
+        liveAuthorName.toLowerCase().includes(q) ||
         post.location.toLowerCase().includes(q)
       );
     });
-  }, [posts, feedFilter, searchQuery, currentProfile?.uid]);
+  }, [posts, profiles, feedFilter, searchQuery, currentProfile?.uid]);
 
   const otherMembers = useMemo(() => {
     if (!currentProfile) return [];
@@ -458,6 +460,7 @@ function AllInOneApp() {
     >
       <TopNav
         profile={currentProfile}
+        profiles={profiles}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onOpenComposer={handleOpenComposer}
@@ -738,6 +741,7 @@ function AllInOneApp() {
               <StoriesReel
                 stories={stories}
                 currentUser={currentProfile}
+                profiles={profiles}
                 language={language}
                 onCreateStory={(payload) => createStory(currentProfile, payload)}
                 onDeleteStory={deleteStory}
@@ -794,6 +798,7 @@ function AllInOneApp() {
                     <PostCard
                       key={post.id}
                       post={post}
+                      profiles={profiles}
                       authorVerified={Boolean(profileMap.get(post.authorId)?.isVerified)}
                       currentUser={currentProfile}
                       language={language}

@@ -186,6 +186,7 @@ export function PagesView({
                 <PostCard
                   key={post.id}
                   post={post}
+                  profiles={profiles}
                   authorVerified={authorVerified}
                   currentUser={currentUser}
                   language={language}

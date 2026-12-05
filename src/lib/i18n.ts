@@ -252,6 +252,10 @@ export const TRANSLATIONS: Record<LanguageCode, {
   removePoll: string;
   votesCount: string;
   pollYourVote: string;
+  savePhoto: string;
+  savingPhoto: string;
+  photoSaved: string;
+  viewPhoto: string;
 }> = {
   ha: {
     brandName: 'All In One',
@@ -505,6 +509,10 @@ export const TRANSLATIONS: Record<LanguageCode, {
     removePoll: "Cire Kuri'a",
     votesCount: 'kuri’u',
     pollYourVote: 'Zaɓinka',
+    savePhoto: 'Ajiye Hoto',
+    savingPhoto: 'Ana ajiyewa...',
+    photoSaved: 'An ajiye!',
+    viewPhoto: 'Buɗe Hoto',
   },
   en: {
     brandName: 'All In One',
@@ -758,5 +766,9 @@ export const TRANSLATIONS: Record<LanguageCode, {
     removePoll: 'Remove Poll',
     votesCount: 'votes',
     pollYourVote: 'Your vote',
+    savePhoto: 'Save Photo',
+    savingPhoto: 'Saving...',
+    photoSaved: 'Saved!',
+    viewPhoto: 'View Photo',
   },
 };

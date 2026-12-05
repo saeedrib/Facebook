@@ -30,7 +30,7 @@ import type {
   Post,
   PublicProfile,
 } from '../types';
-import { Avatar, SafeImage, VerifiedBadge } from './MediaPrimitives';
+import { Avatar, ImageLightbox, SafeImage, VerifiedBadge } from './MediaPrimitives';
 import { PostCard } from './PostCard';
 
 interface ProfileViewProps {
@@ -83,6 +83,7 @@ export function ProfileView({
   const [subTab, setSubTab] = useState<'posts' | 'photos' | 'friends'>('posts');
   const [editOpen, setEditOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ src: string; alt: string } | null>(null);
 
   const [firstName, setFirstName] = useState(viewedProfile.firstName);
   const [lastName, setLastName] = useState(viewedProfile.lastName);
@@ -155,6 +156,16 @@ export function ProfileView({
   const closePasswordModal = () => {
     setPasswordOpen(false);
     dismissOverlay('change-password');
+  };
+
+  const openPhotoLightbox = (src: string, alt: string) => {
+    setLightboxPhoto({ src, alt });
+    pushOverlay('profile-photo-lightbox', () => setLightboxPhoto(null));
+  };
+
+  const closePhotoLightbox = () => {
+    setLightboxPhoto(null);
+    dismissOverlay('profile-photo-lightbox');
   };
 
   const handleQuickAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -510,6 +521,7 @@ export function ProfileView({
                 <PostCard
                   key={p.id}
                   post={p}
+                  profiles={profiles}
                   authorVerified={viewedProfile.isVerified}
                   currentUser={currentUser}
                   language={language}
@@ -530,16 +542,18 @@ export function ProfileView({
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {userPhotos.map((p) => (
-                <div
+                <button
                   key={p.id}
-                  className="aspect-[4/3] rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800"
+                  type="button"
+                  onClick={() => openPhotoLightbox(p.imageUrl, p.content.slice(0, 60) || viewedProfile.displayName)}
+                  className="aspect-[4/3] rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 cursor-zoom-in group"
                 >
                   <SafeImage
                     src={p.imageUrl}
                     alt={p.content.slice(0, 40)}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                   />
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -951,6 +965,19 @@ export function ProfileView({
             </form>
           </div>
         </div>
+      )}
+      {lightboxPhoto && (
+        <ImageLightbox
+          src={lightboxPhoto.src}
+          alt={lightboxPhoto.alt}
+          authorName={viewedProfile.displayName}
+          authorAvatar={viewedProfile.avatarUrl}
+          saveLabel={t.savePhoto}
+          savingLabel={t.savingPhoto}
+          savedLabel={t.photoSaved}
+          closeLabel={t.close}
+          onClose={closePhotoLightbox}
+        />
       )}
     </div>
   );
