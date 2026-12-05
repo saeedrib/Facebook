@@ -1,20 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  BadgeDollarSign,
   Check,
+  CheckCircle2,
+  Clock,
   Edit3,
   Eye,
   EyeOff,
   Search,
+  ShieldCheck,
   Sparkles,
+  Star,
   Trash2,
   User as UserIcon,
+  Wallet,
+  XCircle,
 } from 'lucide-react';
 import {
+  adminSetMonetizationApproval,
   clearStarterCommunityPosts,
   deletePost,
   publishStarterCommunityPosts,
+  reviewPayoutRequest,
   setProfileVerified,
   setProfileVisibility,
+  subscribeAllMonetizationProfilesForAdmin,
+  subscribeAllPayoutRequestsForAdmin,
   subscribeAllProfilesForAdmin,
   subscribeAllUserPrivatesForAdmin,
   updatePost,
@@ -22,13 +33,18 @@ import {
 import { COMMUNITY_SEED_ENTRIES } from '../lib/communitySeed';
 import { TRANSLATIONS } from '../lib/i18n';
 import { formatRelativeTime } from '../lib/timeFormat';
-import type {
-  LanguageCode,
-  Post,
-  PostVisibility,
-  PublicProfile,
-  Story,
-  UserPrivate,
+import {
+  SCHEMA_LIMITS,
+  type LanguageCode,
+  type MonetizationProfile,
+  type PayoutCurrency,
+  type PayoutRequest,
+  type PayoutRequestStatus,
+  type Post,
+  type PostVisibility,
+  type PublicProfile,
+  type Story,
+  type UserPrivate,
 } from '../types';
 import { Avatar, VerifiedBadge } from './MediaPrimitives';
 
@@ -54,9 +70,15 @@ export function AdminDashboard({
   const t = TRANSLATIONS[language];
   const [allProfiles, setAllProfiles] = useState<PublicProfile[]>([]);
   const [allPrivates, setAllPrivates] = useState<UserPrivate[]>([]);
+  const [allMonetizations, setAllMonetizations] = useState<MonetizationProfile[]>([]);
+  const [allPayoutRequests, setAllPayoutRequests] = useState<PayoutRequest[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
   const [memberFilter, setMemberFilter] = useState<'real' | 'all' | 'verified'>('real');
+  const [payoutFilter, setPayoutFilter] = useState<'all' | PayoutRequestStatus>('all');
+  const [payoutNotes, setPayoutNotes] = useState<Record<string, string>>({});
+  const [payoutBusyId, setPayoutBusyId] = useState<string | null>(null);
+  const [approvalBusyUid, setApprovalBusyUid] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [editPostContent, setEditPostContent] = useState('');
@@ -83,9 +105,14 @@ export function AdminDashboard({
       if (profilesReady) setLoaded(true);
     });
 
+    const unsubMonetize = subscribeAllMonetizationProfilesForAdmin(setAllMonetizations);
+    const unsubPayouts = subscribeAllPayoutRequestsForAdmin(setAllPayoutRequests);
+
     return () => {
       unsubProfiles();
       unsubPrivates();
+      unsubMonetize();
+      unsubPayouts();
     };
   }, []);
 
@@ -97,6 +124,10 @@ export function AdminDashboard({
     return new Map(allProfiles.map((p) => [p.uid, p]));
   }, [allProfiles]);
 
+  const monetizeByUid = useMemo(() => {
+    return new Map(allMonetizations.map((m) => [m.uid, m]));
+  }, [allMonetizations]);
+
   const postCountByUid = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of posts) {
@@ -105,10 +136,82 @@ export function AdminDashboard({
     return counts;
   }, [posts]);
 
+  const starsCountByUid = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of posts) {
+      if ((p.starsCount || 0) > 0) {
+        counts.set(p.authorId, (counts.get(p.authorId) ?? 0) + (p.starsCount || 0));
+      }
+    }
+    return counts;
+  }, [posts]);
+
   const realProfiles = useMemo(
     () => allProfiles.filter((p) => !p.uid.startsWith('seed_author_')),
     [allProfiles]
   );
+
+  const creatorMonetizeQueue = useMemo(() => {
+    return realProfiles
+      .map((member) => {
+        const m = monetizeByUid.get(member.uid);
+        const approved = Boolean(m?.adminApproved || member.monetizationApproved);
+        const requested = Boolean(m?.approvalRequested) && !approved;
+        const postsTotal = postCountByUid.get(member.uid) ?? 0;
+        const starsTotal = starsCountByUid.get(member.uid) ?? 0;
+        return {
+          member,
+          monetization: m,
+          approved,
+          requested,
+          postsTotal,
+          starsTotal,
+        };
+      })
+      .filter((item) => item.requested || item.approved || item.monetization || item.postsTotal > 0)
+      .sort((a, b) => {
+        if (a.requested !== b.requested) return a.requested ? -1 : 1;
+        if (a.approved !== b.approved) return a.approved ? -1 : 1;
+        return b.postsTotal - a.postsTotal;
+      });
+  }, [realProfiles, monetizeByUid, postCountByUid, starsCountByUid]);
+
+  const pendingPayoutCount = useMemo(
+    () => allPayoutRequests.filter((r) => r.status === 'pending').length,
+    [allPayoutRequests]
+  );
+
+  const filteredPayoutRequests = useMemo(() => {
+    const list =
+      payoutFilter === 'all'
+        ? [...allPayoutRequests]
+        : allPayoutRequests.filter((r) => r.status === payoutFilter);
+    const rank: Record<PayoutRequestStatus, number> = {
+      pending: 0,
+      approved: 1,
+      paid: 2,
+      rejected: 3,
+    };
+    list.sort((a, b) => {
+      if (payoutFilter === 'all' && rank[a.status] !== rank[b.status]) {
+        return rank[a.status] - rank[b.status];
+      }
+      return (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0);
+    });
+    return list;
+  }, [allPayoutRequests, payoutFilter]);
+
+  const formatMoney = (amount: number, currency: PayoutCurrency) => {
+    try {
+      return new Intl.NumberFormat(currency === 'NGN' ? 'en-NG' : 'en-US', {
+        style: 'currency',
+        currency,
+        maximumFractionDigits: currency === 'NGN' ? 0 : 2,
+      }).format(amount);
+    } catch {
+      return `${currency === 'NGN' ? '₦' : '$'}${amount.toLocaleString()}`;
+    }
+  };
 
   const seededPostsCount = useMemo(
     () => posts.filter((p) => p.id.startsWith('seed_post_')).length,
@@ -299,6 +402,310 @@ export function AdminDashboard({
           )}
         </div>
       </section>
+
+      {/* Creator Monetization Approvals & Payout Requests Queue */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* Creator Monetization Approvals */}
+        <section className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+            <h2 className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+              <BadgeDollarSign className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                {t.adminMonetizeQueueTitle} (<span className="tabular-nums">{creatorMonetizeQueue.length}</span>)
+              </span>
+            </h2>
+          </div>
+
+          {creatorMonetizeQueue.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+              {t.noMembersFound}
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[420px] overflow-y-auto">
+              {creatorMonetizeQueue.map(({ member, monetization, approved, requested, postsTotal, starsTotal }) => {
+                const busy = approvalBusyUid === member.uid;
+                return (
+                  <div
+                    key={member.uid}
+                    className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar src={member.avatarUrl} name={member.displayName} size="xs" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">
+                            {member.displayName}
+                          </span>
+                          <VerifiedBadge verified={member.isVerified} label={t.verifiedAccount} />
+                          <span aria-hidden="true" className="text-slate-400">·</span>
+                          <span
+                            className={`font-bold ${
+                              approved
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : requested
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {approved
+                              ? t.monetizeApprovedBadge
+                              : requested
+                                ? t.monetizePendingBadge
+                                : t.inProgressLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 flex items-center gap-1.5">
+                          <span>{postsTotal} {t.criteriaPostsLabel}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-0.5">
+                            <Star className="w-3 h-3 text-amber-500 fill-amber-400" />
+                            <span>{starsTotal.toLocaleString()} {t.starsCountLabel}</span>
+                          </span>
+                          {monetization?.starsEnabled && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                                {`${t.sendStarsBtn} ON`}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setApprovalBusyUid(member.uid);
+                        setActionNotice(null);
+                        try {
+                          await adminSetMonetizationApproval(member.uid, !approved);
+                          setActionNotice(
+                            !approved
+                              ? `${member.displayName}: ${t.monetizeApprovedBadge}`
+                              : `${member.displayName}: ${t.revokeCreatorBtn}`
+                          );
+                        } catch (err) {
+                          setActionNotice(
+                            err instanceof Error ? err.message : 'Unable to update approval.'
+                          );
+                        } finally {
+                          setApprovalBusyUid(null);
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60 ${
+                        approved
+                          ? 'border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-red-300 hover:text-red-600'
+                          : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>{approved ? t.revokeCreatorBtn : t.approveCreatorBtn}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Payout Requests Queue */}
+        <section className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+              <Wallet className="w-4 h-4 text-[#1877F2]" />
+              <span>
+                {t.adminPayoutsTitle} (<span className="tabular-nums">{pendingPayoutCount}</span>)
+              </span>
+            </h2>
+
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 text-[11px]">
+              {(['all', 'pending', 'approved', 'paid', 'rejected'] as const).map((statusKey) => (
+                <button
+                  key={statusKey}
+                  type="button"
+                  onClick={() => setPayoutFilter(statusKey)}
+                  className={`px-2 py-1 rounded-md font-semibold capitalize cursor-pointer ${
+                    payoutFilter === statusKey
+                      ? 'bg-white dark:bg-[#181F29] text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {statusKey === 'all'
+                    ? 'All'
+                    : statusKey === 'pending'
+                      ? t.payoutStatusPending
+                      : statusKey === 'approved'
+                        ? t.payoutStatusApproved
+                        : statusKey === 'paid'
+                          ? t.payoutStatusPaid
+                          : t.payoutStatusRejected}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredPayoutRequests.length === 0 ? (
+            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+              {t.noPayoutsYet}
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[420px] overflow-y-auto">
+              {filteredPayoutRequests.map((req) => {
+                const busy = payoutBusyId === req.id;
+                const canReview = req.status === 'pending' || req.status === 'approved';
+                const noteVal = payoutNotes[req.id] ?? req.adminNote ?? '';
+                return (
+                  <div key={req.id} className="px-5 py-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                          <span className="font-bold text-slate-900 dark:text-white">
+                            {req.creatorName}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-400">·</span>
+                          <span className="font-display font-bold text-sm text-emerald-600 dark:text-emerald-400 tabular-nums">
+                            {formatMoney(req.amount, req.currency)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                          {req.payoutMethod.toUpperCase()} · {req.bankOrProvider} · {req.accountName} ({req.accountNumber})
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-xs shrink-0">
+                        {req.status === 'paid' ? (
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>{t.payoutStatusPaid}</span>
+                          </span>
+                        ) : req.status === 'approved' ? (
+                          <span className="font-bold text-[#1877F2] inline-flex items-center gap-1">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>{t.payoutStatusApproved}</span>
+                          </span>
+                        ) : req.status === 'rejected' ? (
+                          <span className="font-bold text-red-600 dark:text-red-400 inline-flex items-center gap-1">
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>{t.payoutStatusRejected}</span>
+                          </span>
+                        ) : (
+                          <span className="font-bold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5" />
+                            <span>{t.payoutStatusPending}</span>
+                          </span>
+                        )}
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                          {formatRelativeTime(req.createdAt, language)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {req.adminNote && !canReview && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {req.adminNote}
+                      </p>
+                    )}
+
+                    {canReview && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                          type="text"
+                          value={noteVal}
+                          onChange={(e) =>
+                            setPayoutNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
+                          }
+                          maxLength={SCHEMA_LIMITS.PAYOUT_NOTE_MAX}
+                          placeholder={t.adminNotePlaceholder}
+                          className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                        />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {req.status === 'pending' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                setPayoutBusyId(req.id);
+                                try {
+                                  await reviewPayoutRequest(
+                                    req.id,
+                                    'approved',
+                                    currentUser.uid,
+                                    noteVal
+                                  );
+                                } catch (err) {
+                                  setActionNotice(
+                                    err instanceof Error ? err.message : 'Unable to approve payout.'
+                                  );
+                                } finally {
+                                  setPayoutBusyId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                            >
+                              {t.approvePayoutBtn}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setPayoutBusyId(req.id);
+                              try {
+                                await reviewPayoutRequest(
+                                  req.id,
+                                  'paid',
+                                  currentUser.uid,
+                                  noteVal
+                                );
+                              } catch (err) {
+                                setActionNotice(
+                                  err instanceof Error ? err.message : 'Unable to mark payout paid.'
+                                );
+                              } finally {
+                                setPayoutBusyId(null);
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                          >
+                            {t.markPaidBtn}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setPayoutBusyId(req.id);
+                              try {
+                                await reviewPayoutRequest(
+                                  req.id,
+                                  'rejected',
+                                  currentUser.uid,
+                                  noteVal
+                                );
+                              } catch (err) {
+                                setActionNotice(
+                                  err instanceof Error ? err.message : 'Unable to reject payout.'
+                                );
+                              } finally {
+                                setPayoutBusyId(null);
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-red-300 hover:text-red-600 text-slate-700 dark:text-slate-200 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                          >
+                            {t.rejectPayoutBtn}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Incoming Members Table */}
       <section className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">

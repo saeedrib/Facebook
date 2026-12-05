@@ -81,7 +81,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'firstName', 'lastName', 'displayName', 'handle', 'bio',
           'avatarUrl', 'coverUrl', 'location', 'workplace', 'gender',
-          'bgColor', 'isPublic', 'isVerified', 'createdAt', 'updatedAt'
+          'bgColor', 'isPublic', 'isVerified', 'starsEnabled', 'monetizationApproved',
+          'createdAt', 'updatedAt'
         ])
         && isValidShortId(data.uid)
         && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 40
@@ -97,6 +98,8 @@ service cloud.firestore {
         && data.bgColor is string && data.bgColor.size() <= 20
         && data.isPublic is bool
         && (!('isVerified' in data) || data.isVerified is bool)
+        && (!('starsEnabled' in data) || data.starsEnabled is bool)
+        && (!('monetizationApproved' in data) || data.monetizationApproved is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -135,7 +138,7 @@ service cloud.firestore {
           'id', 'authorId', 'authorName', 'authorAvatar', 'content', 'imageUrl',
           'videoUrl', 'bgStyle', 'visibility', 'contextType', 'contextId', 'contextName',
           'feeling', 'location', 'likesCount', 'commentsCount',
-          'sharesCount', 'pollOptions', 'createdAt', 'updatedAt'
+          'sharesCount', 'starsCount', 'pollOptions', 'createdAt', 'updatedAt'
         ])
         && isValidShortId(data.id)
         && isValidShortId(data.authorId)
@@ -155,6 +158,7 @@ service cloud.firestore {
         && data.likesCount is int && data.likesCount >= 0
         && data.commentsCount is int && data.commentsCount >= 0
         && data.sharesCount is int && data.sharesCount >= 0
+        && (!('starsCount' in data) || (data.starsCount is int && data.starsCount >= 0 && data.starsCount <= 10000000))
         && (!('pollOptions' in data) || isValidPollOptions(data.pollOptions))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -428,7 +432,7 @@ service cloud.firestore {
         && data.actorId != data.recipientId
         && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
         && isSafeImageRef(data.actorAvatar, 32000)
-        && data.type in ['like', 'comment', 'friend_request', 'friend_accept']
+        && data.type in ['like', 'comment', 'friend_request', 'friend_accept', 'stars']
         && isValidId(data.targetId)
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 200
         && data.read is bool
@@ -465,6 +469,84 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStarGift(data) {
+      return data.keys().hasAll([
+          'userId', 'postId', 'recipientId', 'senderName', 'senderAvatar',
+          'stars', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'postId', 'recipientId', 'senderName', 'senderAvatar',
+          'stars', 'note', 'createdAt', 'updatedAt'
+        ])
+        && isValidShortId(data.userId)
+        && isValidShortId(data.postId)
+        && isValidShortId(data.recipientId)
+        && data.userId != data.recipientId
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && isSafeImageRef(data.senderAvatar, 32000)
+        && data.stars is int && data.stars >= 10 && data.stars <= 100000
+        && data.note is string && data.note.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMonetizationProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'starsEnabled', 'inStreamAdsEnabled', 'reelsAdsEnabled',
+          'bonusEnabled', 'subscriptionsEnabled', 'payoutMethod',
+          'bankOrProvider', 'accountName', 'accountNumber', 'currency',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'starsEnabled', 'inStreamAdsEnabled', 'reelsAdsEnabled',
+          'bonusEnabled', 'subscriptionsEnabled', 'approvalRequested', 'adminApproved',
+          'payoutMethod', 'bankOrProvider', 'accountName', 'accountNumber', 'currency',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidShortId(data.uid)
+        && data.starsEnabled is bool
+        && data.inStreamAdsEnabled is bool
+        && data.reelsAdsEnabled is bool
+        && data.bonusEnabled is bool
+        && data.subscriptionsEnabled is bool
+        && (!('approvalRequested' in data) || data.approvalRequested is bool)
+        && (!('adminApproved' in data) || data.adminApproved is bool)
+        && data.payoutMethod in ['bank', 'opay', 'palmpay', 'paypal']
+        && data.bankOrProvider is string && data.bankOrProvider.size() <= 80
+        && data.accountName is string && data.accountName.size() <= 80
+        && data.accountNumber is string && data.accountNumber.size() <= 40
+        && data.currency in ['NGN', 'USD']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayoutRequest(data) {
+      return data.keys().hasAll([
+          'id', 'uid', 'creatorName', 'amount', 'currency', 'payoutMethod',
+          'bankOrProvider', 'accountName', 'accountNumber', 'status',
+          'adminNote', 'reviewedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'creatorName', 'amount', 'currency', 'payoutMethod',
+          'bankOrProvider', 'accountName', 'accountNumber', 'status',
+          'adminNote', 'reviewedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidShortId(data.id)
+        && isValidShortId(data.uid)
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80
+        && (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 10000000
+        && data.currency in ['NGN', 'USD']
+        && data.payoutMethod in ['bank', 'opay', 'palmpay', 'paypal']
+        && data.bankOrProvider is string && data.bankOrProvider.size() >= 1 && data.bankOrProvider.size() <= 80
+        && data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 80
+        && data.accountNumber is string && data.accountNumber.size() >= 1 && data.accountNumber.size() <= 40
+        && data.status in ['pending', 'approved', 'paid', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 240
+        && data.reviewedBy is string && data.reviewedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Admins registry
@@ -487,6 +569,8 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidShortId(userId) && (isOwner(userId) || isAdmin())
         && isValidPublicProfile(incoming())
         && (isAdmin() || !('isVerified' in incoming()) || incoming().isVerified == false)
+        && (isAdmin() || !('starsEnabled' in incoming()) || incoming().starsEnabled == false)
+        && (isAdmin() || !('monetizationApproved' in incoming()) || incoming().monetizationApproved == false)
         && incoming().uid == userId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -500,10 +584,12 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'firstName', 'lastName', 'displayName', 'handle', 'bio',
               'avatarUrl', 'coverUrl', 'location', 'workplace', 'gender',
-              'bgColor', 'isPublic', 'updatedAt'
+              'bgColor', 'isPublic', 'starsEnabled', 'updatedAt'
             ]))
           || (isAdmin()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'updatedAt']))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'isVerified', 'monetizationApproved', 'starsEnabled', 'updatedAt'
+            ]))
         );
       allow delete: if isAdmin() && isValidShortId(userId) && userId.matches('^seed_.*$');
     }
@@ -536,7 +622,8 @@ service cloud.firestore {
         && incoming().id == postId
         && (incoming().authorId == request.auth.uid || isAdmin())
         && (isAdmin()
-          || (incoming().likesCount == 0 && incoming().commentsCount == 0 && incoming().sharesCount == 0))
+          || (incoming().likesCount == 0 && incoming().commentsCount == 0 && incoming().sharesCount == 0
+            && (!('starsCount' in incoming()) || incoming().starsCount == 0)))
         && incoming().likesCount <= 100000
         && incoming().commentsCount <= 10000
         && incoming().sharesCount <= 100000
@@ -581,6 +668,22 @@ service cloud.firestore {
           || (incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount', 'updatedAt'])
             && incoming().sharesCount is int
             && incoming().sharesCount == existing().sharesCount + 1)
+          // Action 6: Atomic Stars gift increment
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['starsCount', 'updatedAt'])
+            && incoming().starsCount is int
+            && existing().authorId != request.auth.uid
+            && (
+              (!exists(/databases/$(database)/documents/posts/$(postId)/stars/$(request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/posts/$(postId)/stars/$(request.auth.uid))
+                && (incoming().starsCount - (('starsCount' in existing() && existing().starsCount is int) ? existing().starsCount : 0)) in [10, 50, 100, 500]
+                && getAfter(/databases/$(database)/documents/posts/$(postId)/stars/$(request.auth.uid)).data.stars
+                  == (incoming().starsCount - (('starsCount' in existing() && existing().starsCount is int) ? existing().starsCount : 0)))
+              || (exists(/databases/$(database)/documents/posts/$(postId)/stars/$(request.auth.uid))
+                && (incoming().starsCount - (('starsCount' in existing() && existing().starsCount is int) ? existing().starsCount : 0)) in [10, 50, 100, 500]
+                && (getAfter(/databases/$(database)/documents/posts/$(postId)/stars/$(request.auth.uid)).data.stars
+                  - get(/databases/$(database)/documents/posts/$(postId)/stars/$(request.auth.uid)).data.stars)
+                  == (incoming().starsCount - (('starsCount' in existing() && existing().starsCount is int) ? existing().starsCount : 0)))
+            ))
         );
       allow delete: if isSignedIn() && isValidShortId(postId) && (existing().authorId == request.auth.uid || isAdmin());
 
@@ -655,6 +758,37 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidShortId(postId) && isValidShortId(userId)
           && (userId == request.auth.uid || isAdmin())
           && exists(/databases/$(database)/documents/posts/$(postId));
+      }
+
+      // Stars gifts subcollection
+      match /stars/{userId} {
+        allow get: if isSignedIn() && isValidShortId(postId) && isValidShortId(userId)
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow list: if isSignedIn() && resource.data.postId == postId;
+        allow create: if isSignedIn() && isValidShortId(postId) && isValidShortId(userId)
+          && userId == request.auth.uid
+          && isValidStarGift(incoming())
+          && incoming().userId == request.auth.uid
+          && incoming().postId == postId
+          && incoming().stars in [10, 50, 100, 500]
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId))
+          && incoming().recipientId == get(/databases/$(database)/documents/posts/$(postId)).data.authorId;
+        allow update: if isSignedIn() && isValidShortId(postId) && isValidShortId(userId)
+          && userId == request.auth.uid
+          && isValidStarGift(incoming())
+          && incoming().userId == existing().userId
+          && incoming().postId == existing().postId
+          && incoming().recipientId == existing().recipientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (incoming().stars - existing().stars) in [10, 50, 100, 500]
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'stars', 'note', 'senderName', 'senderAvatar', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow delete: if false;
       }
     }
 
@@ -994,6 +1128,72 @@ service cloud.firestore {
         && incoming().seededBy == request.auth.uid
         && incoming().updatedAt == request.time;
       allow delete: if isSignedIn() && isValidShortId(configId) && isAdmin();
+    }
+
+    // Creator Monetization & Payout Details (owner or admin)
+    match /monetizationProfiles/{userId} {
+      allow get: if isSignedIn() && isValidShortId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && isAdmin() && resource.data.uid is string;
+      allow create: if isSignedIn() && isValidShortId(userId) && isOwner(userId)
+        && isValidMonetizationProfile(incoming())
+        && incoming().uid == userId
+        && (!('adminApproved' in incoming()) || incoming().adminApproved == false)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidShortId(userId)
+        && isValidMonetizationProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'starsEnabled', 'inStreamAdsEnabled', 'reelsAdsEnabled',
+              'bonusEnabled', 'subscriptionsEnabled', 'approvalRequested',
+              'payoutMethod', 'bankOrProvider', 'accountName', 'accountNumber', 'currency', 'updatedAt'
+            ]))
+          || (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'adminApproved', 'approvalRequested', 'starsEnabled', 'inStreamAdsEnabled',
+              'reelsAdsEnabled', 'bonusEnabled', 'subscriptionsEnabled', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    // Creator Payout Requests (owner can create & read own; Admin can review & settle)
+    match /payoutRequests/{requestId} {
+      allow get: if isSignedIn() && isValidShortId(requestId)
+        && (resource == null || existing().uid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidShortId(requestId)
+        && isValidPayoutRequest(incoming())
+        && incoming().id == requestId
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().reviewedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidShortId(requestId) && isAdmin()
+        && isValidPayoutRequest(incoming())
+        && existing().status in ['pending', 'approved']
+        && incoming().status in ['approved', 'paid', 'rejected']
+        && incoming().id == existing().id
+        && incoming().uid == existing().uid
+        && incoming().creatorName == existing().creatorName
+        && incoming().amount == existing().amount
+        && incoming().currency == existing().currency
+        && incoming().payoutMethod == existing().payoutMethod
+        && incoming().bankOrProvider == existing().bankOrProvider
+        && incoming().accountName == existing().accountName
+        && incoming().accountNumber == existing().accountNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'reviewedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
   }
 }

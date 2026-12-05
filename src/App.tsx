@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
+  BadgeDollarSign,
   Briefcase,
   CalendarDays,
   Flag,
   Grid3x3,
   Home,
   Layers,
+  Loader2,
   MessageCircle,
+  RefreshCw,
   Search,
   Shield,
   Sparkles,
@@ -17,22 +20,13 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import { AdminDashboard } from './components/AdminDashboard';
 import { AuthLanding } from './components/AuthLanding';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { FriendsView } from './components/FriendsView';
-import { GroupsView } from './components/GroupsView';
-import { MarketView } from './components/MarketView';
 import { Avatar, VerifiedBadge } from './components/MediaPrimitives';
-import { MessagesView } from './components/MessagesView';
-import { OpportunitiesView } from './components/OpportunitiesView';
-import { PagesView } from './components/PagesView';
 import { PostCard } from './components/PostCard';
 import { PostComposer } from './components/PostComposer';
-import { ProfileView } from './components/ProfileView';
 import { OfflineIndicator } from './components/PWAControls';
 import { StoriesReel } from './components/StoriesReel';
-import { ToolsHubView } from './components/ToolsHubView';
 import { TopNav } from './components/TopNav';
 import { isDarkHexColor } from './lib/assets';
 import { COMMUNITY_SEED_ENTRIES } from './lib/communitySeed';
@@ -48,6 +42,7 @@ import {
   createStory,
   deleteStory,
   ensureUserAccountDocs,
+  fetchFreshFeedAndStories,
   getCommunitySeedStatus,
   isAdminAccount,
   markAllNotificationsRead,
@@ -85,8 +80,49 @@ import type {
   Story,
 } from './types';
 
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const FriendsView = lazy(() =>
+  import('./components/FriendsView').then((m) => ({ default: m.FriendsView }))
+);
+const GroupsView = lazy(() =>
+  import('./components/GroupsView').then((m) => ({ default: m.GroupsView }))
+);
+const MarketView = lazy(() =>
+  import('./components/MarketView').then((m) => ({ default: m.MarketView }))
+);
+const MessagesView = lazy(() =>
+  import('./components/MessagesView').then((m) => ({ default: m.MessagesView }))
+);
+const MonetizeView = lazy(() =>
+  import('./components/MonetizeView').then((m) => ({ default: m.MonetizeView }))
+);
+const OpportunitiesView = lazy(() =>
+  import('./components/OpportunitiesView').then((m) => ({ default: m.OpportunitiesView }))
+);
+const PagesView = lazy(() =>
+  import('./components/PagesView').then((m) => ({ default: m.PagesView }))
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView }))
+);
+const ToolsHubView = lazy(() =>
+  import('./components/ToolsHubView').then((m) => ({ default: m.ToolsHubView }))
+);
+
 const VALID_LANGUAGES: LanguageCode[] = ['en', 'ha', 'yo', 'ig', 'hi', 'fr', 'es', 'pt'];
 const LANG_STORAGE_KEY = 'allinone_lang';
+const PROFILE_CACHE_PREFIX = 'allinone_profile_cache_v1_';
+
+function hasSavedLanguage(): boolean {
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    return Boolean(saved && VALID_LANGUAGES.includes(saved as LanguageCode));
+  } catch {
+    return false;
+  }
+}
 
 function readInitialLanguage(): LanguageCode {
   try {
@@ -100,11 +136,39 @@ function readInitialLanguage(): LanguageCode {
   return 'en';
 }
 
+function readCachedProfile(uid: string): PublicProfile | null {
+  try {
+    const raw = localStorage.getItem(`${PROFILE_CACHE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PublicProfile;
+    if (parsed && parsed.uid === uid && parsed.displayName) {
+      return {
+        ...parsed,
+        createdAt: null,
+        updatedAt: null,
+      };
+    }
+  } catch {
+    // Ignore storage access or parse errors
+  }
+  return null;
+}
+
+function writeCachedProfile(profile: PublicProfile): void {
+  try {
+    const { createdAt: _c, updatedAt: _u, ...rest } = profile;
+    localStorage.setItem(`${PROFILE_CACHE_PREFIX}${profile.uid}`, JSON.stringify(rest));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
 function AllInOneApp() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [currentProfile, setCurrentProfile] = useState<PublicProfile | null>(null);
   const [language, setLanguage] = useState<LanguageCode>(readInitialLanguage);
+  const [needsLanguageChoice, setNeedsLanguageChoice] = useState<boolean>(() => !hasSavedLanguage());
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -130,13 +194,22 @@ function AllInOneApp() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [feedFilter, setFeedFilter] = useState<'all' | 'photos' | 'mine'>('all');
+  const [visiblePostsLimit, setVisiblePostsLimit] = useState<number>(15);
   const [composerOpenSignal, setComposerOpenSignal] = useState(0);
   const [seedDone, setSeedDone] = useState<boolean>(true);
   const [seedingFeed, setSeedingFeed] = useState(false);
+  const [pullDistance, setPullDistance] = useState(0);
+  const [isRefreshingFeed, setIsRefreshingFeed] = useState(false);
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const languageRef = useRef<LanguageCode>(language);
+  languageRef.current = language;
+  const pickedPreAuthLangRef = useRef<boolean>(false);
   const isFirstAuthCheckRef = useRef(true);
   const prevAuthUidRef = useRef<string | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const canPullRef = useRef(false);
   const t = TRANSLATIONS[language];
 
   const customBgColor = currentProfile?.bgColor || '#F0F2F5';
@@ -181,17 +254,36 @@ function AllInOneApp() {
         resetRoute(INITIAL_ROUTE);
       }
 
+      const cachedProfile = readCachedProfile(user.uid);
+      if (cachedProfile) {
+        setCurrentProfile(cachedProfile);
+        setAuthReady(true);
+      }
+
       try {
-        const { profile, priv } = await ensureUserAccountDocs(user, language);
+        const activeLang = languageRef.current;
+        const { profile, priv } = await ensureUserAccountDocs(user, activeLang);
         setCurrentProfile(profile);
-        setLanguage(priv.language || 'en');
-        try {
-          localStorage.setItem(LANG_STORAGE_KEY, priv.language || 'en');
-        } catch {
-          // Ignore
+        writeCachedProfile(profile);
+        setNeedsLanguageChoice(false);
+        if (pickedPreAuthLangRef.current) {
+          pickedPreAuthLangRef.current = false;
+          if (priv.language !== activeLang) {
+            updateUserLanguage(user.uid, activeLang).catch(() => {});
+          }
+        } else {
+          const savedLang = priv.language || 'en';
+          setLanguage(savedLang);
+          try {
+            localStorage.setItem(LANG_STORAGE_KEY, savedLang);
+          } catch {
+            // Ignore
+          }
         }
       } catch (err) {
-        setAuthError(err instanceof Error ? err.message : 'Unable to load profile.');
+        if (!cachedProfile) {
+          setAuthError(err instanceof Error ? err.message : 'Unable to load profile.');
+        }
       } finally {
         setAuthReady(true);
       }
@@ -205,32 +297,44 @@ function AllInOneApp() {
     const unsubProfiles = subscribePublicProfiles((list) => {
       setProfiles(list);
       const mine = list.find((p) => p.uid === firebaseUser.uid);
-      if (mine) setCurrentProfile(mine);
+      if (mine) {
+        setCurrentProfile(mine);
+        writeCachedProfile(mine);
+      }
     });
     const unsubPosts = subscribeFeedPosts(firebaseUser.uid, (list) => {
       setPosts(list);
       setFeedLoaded(true);
     });
     const unsubStories = subscribeStories(setStories);
-    const unsubPages = subscribePages(setPages);
-    const unsubGroups = subscribeGroups(firebaseUser.uid, setGroups);
     const unsubFriendships = subscribeFriendships(firebaseUser.uid, setFriendships);
     const unsubConversations = subscribeConversations(firebaseUser.uid, setConversations);
     const unsubNotifications = subscribeNotifications(firebaseUser.uid, setNotifications);
-    const unsubMarketListings = subscribeMarketListings(setMarketListings);
-    const unsubOpportunities = subscribeOpportunities(setOpportunities);
+
+    let unsubPages: (() => void) | undefined;
+    let unsubGroups: (() => void) | undefined;
+    let unsubMarketListings: (() => void) | undefined;
+    let unsubOpportunities: (() => void) | undefined;
+
+    const secondaryTimer = window.setTimeout(() => {
+      unsubPages = subscribePages(setPages);
+      unsubGroups = subscribeGroups(firebaseUser.uid, setGroups);
+      unsubMarketListings = subscribeMarketListings(setMarketListings);
+      unsubOpportunities = subscribeOpportunities(setOpportunities);
+    }, 350);
 
     return () => {
+      window.clearTimeout(secondaryTimer);
       unsubProfiles();
       unsubPosts();
       unsubStories();
-      unsubPages();
-      unsubGroups();
       unsubFriendships();
       unsubConversations();
       unsubNotifications();
-      unsubMarketListings();
-      unsubOpportunities();
+      unsubPages?.();
+      unsubGroups?.();
+      unsubMarketListings?.();
+      unsubOpportunities?.();
     };
   }, [authReady, firebaseUser, currentProfile?.uid]);
 
@@ -263,12 +367,31 @@ function AllInOneApp() {
   };
 
   const handleSignOut = async () => {
+    if (firebaseUser) {
+      try {
+        localStorage.removeItem(`${PROFILE_CACHE_PREFIX}${firebaseUser.uid}`);
+      } catch {
+        // Ignore storage error
+      }
+    }
     await signOut(auth);
     resetRoute(INITIAL_ROUTE);
   };
 
+  const handleConfirmInitialLanguage = (nextLang: LanguageCode) => {
+    setLanguage(nextLang);
+    pickedPreAuthLangRef.current = true;
+    setNeedsLanguageChoice(false);
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, nextLang);
+    } catch {
+      // Ignore
+    }
+  };
+
   const handleLanguageChange = async (nextLang: LanguageCode) => {
     setLanguage(nextLang);
+    setNeedsLanguageChoice(false);
     try {
       localStorage.setItem(LANG_STORAGE_KEY, nextLang);
     } catch {
@@ -279,7 +402,28 @@ function AllInOneApp() {
     }
   };
 
+  const handleRefreshFeed = useCallback(async () => {
+    if (!firebaseUser || isRefreshingFeed) return;
+    setIsRefreshingFeed(true);
+    try {
+      const fresh = await fetchFreshFeedAndStories(firebaseUser.uid);
+      setPosts(fresh.posts);
+      setStories(fresh.stories);
+      setFeedLoaded(true);
+    } catch {
+      // Non-fatal; active Firestore listeners remain live
+    } finally {
+      setIsRefreshingFeed(false);
+    }
+  }, [firebaseUser, isRefreshingFeed]);
+
   const handleSelectTab = (tab: NavTab) => {
+    if (tab === 'feed' && activeTab === 'feed') {
+      navigate(INITIAL_ROUTE);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      void handleRefreshFeed();
+      return;
+    }
     navigate({
       tab,
       profileUid: tab === 'profile' ? currentProfile?.uid || null : null,
@@ -402,6 +546,32 @@ function AllInOneApp() {
     });
   }, [posts, profiles, feedFilter, searchQuery, currentProfile?.uid]);
 
+  useEffect(() => {
+    setVisiblePostsLimit(15);
+  }, [feedFilter, searchQuery]);
+
+  const displayedPosts = useMemo(
+    () => filteredPosts.slice(0, visiblePostsLimit),
+    [filteredPosts, visiblePostsLimit]
+  );
+  const hasMorePosts = visiblePostsLimit < filteredPosts.length;
+
+  useEffect(() => {
+    if (activeTab !== 'feed' || !hasMorePosts) return;
+    const el = loadMoreRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisiblePostsLimit((prev) => prev + 15);
+        }
+      },
+      { rootMargin: '250px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeTab, hasMorePosts]);
+
   const otherMembers = useMemo(() => {
     if (!currentProfile) return [];
     return profiles
@@ -413,6 +583,22 @@ function AllInOneApp() {
         return a.displayName.localeCompare(b.displayName);
       });
   }, [profiles, currentProfile]);
+
+  const acceptedFriendIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!currentProfile) return set;
+    for (const f of friendships) {
+      if (f.status === 'accepted') {
+        const other = f.participants.find((id) => id !== currentProfile.uid);
+        if (other) set.add(other);
+      }
+    }
+    return set;
+  }, [friendships, currentProfile]);
+
+  const friendContacts = useMemo(() => {
+    return otherMembers.filter((p) => acceptedFriendIds.has(p.uid));
+  }, [otherMembers, acceptedFriendIds]);
 
   const relationSet = useMemo(() => {
     if (!currentProfile) return new Set<string>();
@@ -448,6 +634,8 @@ function AllInOneApp() {
       <>
         <AuthLanding
           language={language}
+          needsLanguageChoice={needsLanguageChoice}
+          onConfirmInitialLanguage={handleConfirmInitialLanguage}
           onToggleLanguage={handleLanguageChange}
           onGoogleSignIn={handleGoogleSignIn}
           isSigningIn={signingIn}
@@ -573,6 +761,15 @@ function AllInOneApp() {
                 >
                   <Grid3x3 className="w-4 h-4 shrink-0 text-[#1877F2]" />
                   <span>{t.navTools}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('monetize')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center gap-3 cursor-pointer"
+                >
+                  <BadgeDollarSign className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span>{t.navMonetize}</span>
                 </button>
 
                 <button
@@ -754,7 +951,73 @@ function AllInOneApp() {
             </aside>
 
             {/* Center Feed */}
-            <section className="lg:col-span-6 space-y-4">
+            <section
+              className="lg:col-span-6 space-y-4"
+              onTouchStart={(e) => {
+                if (window.scrollY <= 2 && e.touches.length === 1 && !isRefreshingFeed) {
+                  touchStartYRef.current = e.touches[0].clientY;
+                  canPullRef.current = true;
+                } else {
+                  canPullRef.current = false;
+                  touchStartYRef.current = null;
+                }
+              }}
+              onTouchMove={(e) => {
+                if (!canPullRef.current || touchStartYRef.current === null || e.touches.length !== 1) return;
+                if (window.scrollY > 2) {
+                  canPullRef.current = false;
+                  setPullDistance(0);
+                  return;
+                }
+                const delta = e.touches[0].clientY - touchStartYRef.current;
+                if (delta > 0) {
+                  setPullDistance(Math.min(84, Math.round(delta * 0.45)));
+                } else {
+                  setPullDistance(0);
+                }
+              }}
+              onTouchEnd={() => {
+                if (pullDistance >= 54 && !isRefreshingFeed) {
+                  void handleRefreshFeed();
+                }
+                canPullRef.current = false;
+                touchStartYRef.current = null;
+                setPullDistance(0);
+              }}
+              onTouchCancel={() => {
+                canPullRef.current = false;
+                touchStartYRef.current = null;
+                setPullDistance(0);
+              }}
+            >
+              {(pullDistance > 14 || isRefreshingFeed) && (
+                <div className="flex items-center justify-center py-1 transition-all">
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 shadow-xs text-xs font-semibold text-[#1877F2]">
+                    {isRefreshingFeed ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw
+                        className="w-3.5 h-3.5 transition-transform"
+                        style={{ transform: `rotate(${Math.min(180, pullDistance * 3)}deg)` }}
+                      />
+                    )}
+                    <span>
+                      {isRefreshingFeed
+                        ? language === 'ha'
+                          ? 'Ana sabuntawa...'
+                          : 'Refreshing...'
+                        : pullDistance >= 54
+                        ? language === 'ha'
+                          ? 'Saki don sabuntawa'
+                          : 'Release to refresh'
+                        : language === 'ha'
+                        ? 'Ja don sabuntawa'
+                        : 'Pull to refresh'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {/* Mobile Search & Filter Bar */}
               <div className="lg:hidden bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2.5">
                 <div className="relative">
@@ -825,6 +1088,7 @@ function AllInOneApp() {
                 onSubmitPost={(payload) => createPost(currentProfile, payload)}
                 inputRef={composerRef}
                 openSignal={composerOpenSignal}
+                onOpenSignalConsumed={() => setComposerOpenSignal(0)}
               />
 
               <StoriesReel
@@ -876,7 +1140,7 @@ function AllInOneApp() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {filteredPosts.map((post) => (
+                  {displayedPosts.map((post) => (
                     <PostCard
                       key={post.id}
                       post={post}
@@ -888,6 +1152,17 @@ function AllInOneApp() {
                       onOpenProfile={handleOpenProfile}
                     />
                   ))}
+                  {hasMorePosts && (
+                    <div ref={loadMoreRef} className="pt-2 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setVisiblePostsLimit((prev) => prev + 15)}
+                        className="px-5 py-2.5 rounded-xl bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold text-[#1877F2] shadow-xs cursor-pointer"
+                      >
+                        {t.loadMorePosts}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -1005,18 +1280,34 @@ function AllInOneApp() {
                 </div>
               )}
 
-              {/* Community Contacts */}
+              {/* Friend Contacts */}
               <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
-                <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
-                  {t.contactsTitle}
-                </h2>
-                {otherMembers.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    {t.contactsEmptyHint}
-                  </p>
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                    {t.contactsTitle}
+                  </h2>
+                  {friendContacts.length > 0 && (
+                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                      {friendContacts.length}
+                    </span>
+                  )}
+                </div>
+                {friendContacts.length === 0 ? (
+                  <div className="space-y-2.5">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      {t.messengerFriendsOnlyHint}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('friends')}
+                      className="text-xs font-semibold text-[#1877F2] hover:underline cursor-pointer"
+                    >
+                      {t.findFriendsBtn}
+                    </button>
+                  </div>
                 ) : (
                   <div className="space-y-1">
-                    {otherMembers.slice(0, 8).map((member) => (
+                    {friendContacts.slice(0, 8).map((member) => (
                       <button
                         key={member.uid}
                         type="button"
@@ -1045,6 +1336,13 @@ function AllInOneApp() {
           </div>
         )}
 
+        <Suspense
+          fallback={
+            <div className="py-12 flex items-center justify-center">
+              <Loader2 className="w-6 h-6 animate-spin text-[#1877F2]" />
+            </div>
+          }
+        >
         {activeTab === 'friends' && (
           <FriendsView
             currentUser={currentProfile}
@@ -1153,15 +1451,39 @@ function AllInOneApp() {
           />
         )}
 
+        {activeTab === 'monetize' && (
+          <MonetizeView
+            currentUser={currentProfile}
+            posts={posts}
+            stories={stories}
+            friendships={friendships}
+            language={language}
+            canGoBack={canGoBack}
+            onBack={() =>
+              goBack({
+                tab: 'tools',
+                profileUid: null,
+                peerUid: null,
+                pageId: null,
+                groupId: null,
+              })
+            }
+          />
+        )}
+
         {activeTab === 'messages' && (
           <MessagesView
             currentUser={currentProfile}
             profiles={profiles}
+            friendships={friendships}
             conversations={conversations}
             selectedPeerUid={selectedPeerUid}
             onSelectPeerUid={handleSelectPeerUid}
             language={language}
             onOpenProfile={handleOpenProfile}
+            onOpenFriends={() => handleSelectTab('friends')}
+            onSendFriendRequest={(targetUid) => sendFriendRequest(currentProfile, targetUid)}
+            onAcceptFriendRequest={(req) => acceptFriendRequest(req, currentProfile)}
           />
         )}
 
@@ -1199,6 +1521,7 @@ function AllInOneApp() {
             onOpenProfile={handleOpenProfile}
           />
         )}
+        </Suspense>
       </main>
       <OfflineIndicator language={language} />
     </div>

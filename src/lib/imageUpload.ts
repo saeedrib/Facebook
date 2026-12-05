@@ -56,19 +56,19 @@ export async function compressImageFileToDataUrl(
     }
 
     let scale = 1;
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       canvas.width = Math.max(48, Math.round(targetW * scale));
       canvas.height = Math.max(48, Math.round(targetH * scale));
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, canvas.width, canvas.height);
 
-      for (const quality of [0.82, 0.68, 0.54, 0.42]) {
+      for (const quality of [0.84, 0.72, 0.58, 0.45, 0.34, 0.25]) {
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
         if (dataUrl.length <= options.maxLength) {
           return dataUrl;
         }
       }
-      scale *= 0.72;
+      scale *= 0.68;
     }
 
     throw new Error('Compressed image still exceeds size limit.');

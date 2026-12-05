@@ -14,6 +14,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   increment,
   limit,
   onSnapshot,
@@ -39,9 +40,14 @@ import {
   type MarketListing,
   type MarketListingKind,
   type MarketListingStatus,
+  type MonetizationProfile,
   type OpportunityItem,
   type OpportunityKind,
   type OpportunityStatus,
+  type PayoutCurrency,
+  type PayoutMethodType,
+  type PayoutRequest,
+  type PayoutRequestStatus,
   type PollVote,
   type Post,
   type PostBgStyle,
@@ -51,6 +57,7 @@ import {
   type PublicProfile,
   type SocialGroup,
   type SocialPage,
+  type StarTier,
   type Story,
   type StoryBgStyle,
   type TypingStatus,
@@ -411,17 +418,14 @@ export async function ensureUserAccountDocs(
   const privatePath = `userPrivate/${user.uid}`;
 
   let profileSnap;
-  try {
-    profileSnap = await getDoc(doc(db, 'profiles', user.uid));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, profilePath);
-  }
-
   let privateSnap;
   try {
-    privateSnap = await getDoc(doc(db, 'userPrivate', user.uid));
+    [profileSnap, privateSnap] = await Promise.all([
+      getDoc(doc(db, 'profiles', user.uid)),
+      getDoc(doc(db, 'userPrivate', user.uid)),
+    ]);
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, privatePath);
+    handleFirestoreError(error, OperationType.GET, profilePath);
   }
 
   let profile: PublicProfile;
@@ -454,6 +458,8 @@ export async function ensureUserAccountDocs(
       bgColor: '#F0F2F5',
       isPublic: true,
       isVerified: false,
+      starsEnabled: false,
+      monetizationApproved: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -482,6 +488,8 @@ export async function ensureUserAccountDocs(
       bgColor: sanitizeBgColor(raw.bgColor),
       isPublic: raw.isPublic ?? true,
       isVerified: Boolean(raw.isVerified),
+      starsEnabled: Boolean(raw.starsEnabled),
+      monetizationApproved: Boolean(raw.monetizationApproved),
       createdAt: raw.createdAt ?? null,
       updatedAt: raw.updatedAt ?? null,
     };
@@ -524,7 +532,7 @@ export async function ensureUserAccountDocs(
 export function subscribePublicProfiles(
   onData: (profiles: PublicProfile[]) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'profiles'), where('isPublic', '==', true), limit(250));
+  const q = query(collection(db, 'profiles'), where('isPublic', '==', true), limit(150));
   return onSnapshot(
     q,
     (snap) => {
@@ -546,6 +554,8 @@ export function subscribePublicProfiles(
           bgColor: sanitizeBgColor(raw.bgColor),
           isPublic: raw.isPublic ?? true,
           isVerified: Boolean(raw.isVerified),
+          starsEnabled: Boolean(raw.starsEnabled),
+          monetizationApproved: Boolean(raw.monetizationApproved),
           createdAt: raw.createdAt ?? null,
           updatedAt: raw.updatedAt ?? null,
         } as PublicProfile;
@@ -569,6 +579,8 @@ export function subscribeAllProfilesForAdmin(
         return {
           ...raw,
           isVerified: Boolean(raw.isVerified),
+          starsEnabled: Boolean(raw.starsEnabled),
+          monetizationApproved: Boolean(raw.monetizationApproved),
         };
       });
       list.sort((a, b) => {
@@ -628,8 +640,8 @@ export function subscribeFeedPosts(
   uid: string,
   onData: (posts: Post[]) => void
 ): Unsubscribe {
-  const publicQuery = query(collection(db, 'posts'), where('visibility', '==', 'public'), limit(200));
-  const ownQuery = query(collection(db, 'posts'), where('authorId', '==', uid), limit(50));
+  const publicQuery = query(collection(db, 'posts'), where('visibility', '==', 'public'), limit(120));
+  const ownQuery = query(collection(db, 'posts'), where('authorId', '==', uid), limit(40));
 
   let publicPosts: Post[] = [];
   let ownPosts: Post[] = [];
@@ -687,6 +699,55 @@ export function subscribeStories(onData: (stories: Story[]) => void): Unsubscrib
     },
     (error) => handleFirestoreError(error, OperationType.LIST, 'stories')
   );
+}
+
+export async function fetchFreshFeedAndStories(uid: string): Promise<{
+  posts: Post[];
+  stories: Story[];
+}> {
+  const publicQuery = query(collection(db, 'posts'), where('visibility', '==', 'public'), limit(120));
+  const ownQuery = query(collection(db, 'posts'), where('authorId', '==', uid), limit(40));
+  const storiesQuery = query(collection(db, 'stories'), where('visibility', '==', 'public'), limit(30));
+
+  const fetchQuery = async (q: ReturnType<typeof query>) => {
+    try {
+      return await getDocsFromServer(q);
+    } catch {
+      return await getDocs(q);
+    }
+  };
+
+  const [pubSnap, ownSnap, storiesSnap] = await Promise.all([
+    fetchQuery(publicQuery),
+    fetchQuery(ownQuery),
+    fetchQuery(storiesQuery),
+  ]);
+
+  const postMap = new Map<string, Post>();
+  for (const d of pubSnap.docs) {
+    const p = d.data() as Post;
+    postMap.set(p.id, p);
+  }
+  for (const d of ownSnap.docs) {
+    const p = d.data() as Post;
+    postMap.set(p.id, p);
+  }
+  const posts = Array.from(postMap.values()).sort((a, b) => {
+    const ta = a.createdAt?.toMillis() ?? Date.now();
+    const tb = b.createdAt?.toMillis() ?? Date.now();
+    if (Math.abs(tb - ta) > 1500) return tb - ta;
+    return b.id.localeCompare(a.id);
+  });
+
+  const stories = storiesSnap.docs
+    .map((d) => d.data() as Story)
+    .sort((a, b) => {
+      const ta = a.createdAt?.toMillis() ?? Date.now();
+      const tb = b.createdAt?.toMillis() ?? Date.now();
+      return tb - ta;
+    });
+
+  return { posts, stories };
 }
 
 export function subscribePages(onData: (pages: SocialPage[]) => void): Unsubscribe {
@@ -900,6 +961,27 @@ export function subscribePostComments(
   );
 }
 
+const likedPostCache = new Map<string, boolean>();
+
+export function setLikedPostCache(postId: string, uid: string, liked: boolean): void {
+  likedPostCache.set(`${uid}:${postId}`, liked);
+}
+
+export async function hasUserLikedPost(postId: string, uid: string): Promise<boolean> {
+  const cacheKey = `${uid}:${postId}`;
+  if (likedPostCache.has(cacheKey)) {
+    return likedPostCache.get(cacheKey) === true;
+  }
+  try {
+    const snap = await getDoc(doc(db, 'posts', postId, 'likes', uid));
+    const liked = snap.exists();
+    likedPostCache.set(cacheKey, liked);
+    return liked;
+  } catch {
+    return false;
+  }
+}
+
 export function subscribePostLikes(
   postId: string,
   onData: (likedByUserIds: Set<string>) => void
@@ -914,6 +996,16 @@ export function subscribePostLikes(
     },
     (error) => handleFirestoreError(error, OperationType.LIST, `posts/${postId}/likes`)
   );
+}
+
+export async function fetchPollVotes(postId: string): Promise<PollVote[]> {
+  try {
+    const q = query(collection(db, 'posts', postId, 'pollVotes'), where('postId', '==', postId));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as PollVote);
+  } catch {
+    return [];
+  }
 }
 
 export function subscribePollVotes(
@@ -1007,6 +1099,7 @@ export async function createPost(
       likesCount: 0,
       commentsCount: 0,
       sharesCount: 0,
+      starsCount: 0,
       ...(hasValidPoll ? { pollOptions: cleanPollOptions } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1082,6 +1175,7 @@ export async function togglePostLike(post: Post, actor: PublicProfile): Promise<
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
+      setLikedPostCache(post.id, actor.uid, false);
     } else {
       batch.set(likeRef, {
         userId: actor.uid,
@@ -1094,6 +1188,7 @@ export async function togglePostLike(post: Post, actor: PublicProfile): Promise<
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
+      setLikedPostCache(post.id, actor.uid, true);
 
       if (post.authorId !== actor.uid) {
         await createNotification({
@@ -1581,7 +1676,7 @@ export async function updatePublicProfile(
     await updateProfile(auth.currentUser, { displayName }).catch(() => {});
   }
 
-  await syncAuthorIdentityAcrossOwnPosts(uid, displayName, avatarUrl);
+  void syncAuthorIdentityAcrossOwnPosts(uid, displayName, avatarUrl);
 }
 
 async function syncAuthorIdentityAcrossOwnPosts(
@@ -2007,4 +2102,325 @@ export async function clearStarterCommunityPosts(): Promise<number> {
     handleFirestoreError(error, OperationType.DELETE, 'posts');
   }
 }
+
+export async function sendPostStars(
+  post: Post,
+  actor: PublicProfile,
+  stars: StarTier,
+  note?: string
+): Promise<void> {
+  if (post.authorId === actor.uid) {
+    throw new Error('You cannot send Stars to your own post.');
+  }
+  const cleanNote = clampText(note, SCHEMA_LIMITS.STAR_NOTE_MAX);
+  const senderName = clampText(actor.displayName, SCHEMA_LIMITS.DISPLAY_NAME_MAX) || 'Member';
+  const senderAvatar = sanitizeUrl(actor.avatarUrl, SCHEMA_LIMITS.AVATAR_URL_MAX);
+  const starRef = doc(db, 'posts', post.id, 'stars', actor.uid);
+  const postRef = doc(db, 'posts', post.id);
+
+  try {
+    const existingSnap = await getDoc(starRef);
+    const batch = writeBatch(db);
+    if (existingSnap.exists()) {
+      batch.update(starRef, {
+        stars: increment(stars),
+        note: cleanNote,
+        senderName,
+        senderAvatar,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(starRef, {
+        userId: actor.uid,
+        postId: post.id,
+        recipientId: post.authorId,
+        senderName,
+        senderAvatar,
+        stars,
+        note: cleanNote,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.update(postRef, {
+      starsCount: increment(stars),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+
+    await createNotification({
+      recipientId: post.authorId,
+      actor,
+      type: 'stars',
+      targetId: post.id,
+      message: `${senderName} sent ${stars} Stars to your post!`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `posts/${post.id}/stars/${actor.uid}`);
+  }
+}
+
+export function subscribeMonetizationProfile(
+  uid: string,
+  onData: (profile: MonetizationProfile | null) => void
+): Unsubscribe {
+  const ref = doc(db, 'monetizationProfiles', uid);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(snap.data() as MonetizationProfile);
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, `monetizationProfiles/${uid}`)
+  );
+}
+
+export function subscribeAllMonetizationProfilesForAdmin(
+  onData: (profiles: MonetizationProfile[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'monetizationProfiles'), where('uid', '>', ''), limit(150));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as MonetizationProfile);
+      list.sort((a, b) => {
+        const ta = a.updatedAt?.toMillis() ?? 0;
+        const tb = b.updatedAt?.toMillis() ?? 0;
+        return tb - ta;
+      });
+      onData(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, 'monetizationProfiles')
+  );
+}
+
+export async function saveMonetizationProfile(
+  uid: string,
+  payload: {
+    starsEnabled: boolean;
+    inStreamAdsEnabled: boolean;
+    reelsAdsEnabled: boolean;
+    bonusEnabled: boolean;
+    subscriptionsEnabled: boolean;
+    approvalRequested?: boolean;
+    payoutMethod: PayoutMethodType;
+    bankOrProvider: string;
+    accountName: string;
+    accountNumber: string;
+    currency: PayoutCurrency;
+  }
+): Promise<void> {
+  const ref = doc(db, 'monetizationProfiles', uid);
+  const cleanPayload: Record<string, unknown> = {
+    starsEnabled: Boolean(payload.starsEnabled),
+    inStreamAdsEnabled: Boolean(payload.inStreamAdsEnabled),
+    reelsAdsEnabled: Boolean(payload.reelsAdsEnabled),
+    bonusEnabled: Boolean(payload.bonusEnabled),
+    subscriptionsEnabled: Boolean(payload.subscriptionsEnabled),
+    payoutMethod: payload.payoutMethod,
+    bankOrProvider: clampText(payload.bankOrProvider, SCHEMA_LIMITS.PAYOUT_PROVIDER_MAX),
+    accountName: clampText(payload.accountName, SCHEMA_LIMITS.PAYOUT_ACCOUNT_NAME_MAX),
+    accountNumber: clampText(payload.accountNumber, SCHEMA_LIMITS.PAYOUT_ACCOUNT_NUMBER_MAX),
+    currency: payload.currency,
+  };
+  if (typeof payload.approvalRequested === 'boolean') {
+    cleanPayload.approvalRequested = payload.approvalRequested;
+  }
+
+  try {
+    const existing = await getDoc(ref);
+    if (!existing.exists()) {
+      await setDoc(ref, {
+        uid,
+        ...cleanPayload,
+        approvalRequested: Boolean(payload.approvalRequested),
+        adminApproved: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        ...cleanPayload,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await updateDoc(doc(db, 'profiles', uid), {
+      starsEnabled: Boolean(payload.starsEnabled),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `monetizationProfiles/${uid}`);
+  }
+}
+
+export async function requestMonetizationReview(
+  uid: string,
+  displayName: string
+): Promise<void> {
+  const ref = doc(db, 'monetizationProfiles', uid);
+  try {
+    const existing = await getDoc(ref);
+    if (!existing.exists()) {
+      await setDoc(ref, {
+        uid,
+        starsEnabled: false,
+        inStreamAdsEnabled: false,
+        reelsAdsEnabled: false,
+        bonusEnabled: false,
+        subscriptionsEnabled: false,
+        approvalRequested: true,
+        adminApproved: false,
+        payoutMethod: 'bank',
+        bankOrProvider: '',
+        accountName: clampText(displayName, SCHEMA_LIMITS.PAYOUT_ACCOUNT_NAME_MAX),
+        accountNumber: '',
+        currency: 'NGN',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        approvalRequested: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `monetizationProfiles/${uid}`);
+  }
+}
+
+export async function adminSetMonetizationApproval(
+  uid: string,
+  approved: boolean
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'profiles', uid), {
+      monetizationApproved: approved,
+      updatedAt: serverTimestamp(),
+    });
+
+    const monetizeRef = doc(db, 'monetizationProfiles', uid);
+    const snap = await getDoc(monetizeRef);
+    if (snap.exists()) {
+      await updateDoc(monetizeRef, {
+        adminApproved: approved,
+        approvalRequested: false,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `profiles/${uid}`);
+  }
+}
+
+export function subscribeUserPayoutRequests(
+  uid: string,
+  onData: (requests: PayoutRequest[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'payoutRequests'), where('uid', '==', uid), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as PayoutRequest);
+      list.sort((a, b) => {
+        const ta = a.createdAt?.toMillis() ?? Date.now();
+        const tb = b.createdAt?.toMillis() ?? Date.now();
+        return tb - ta;
+      });
+      onData(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, 'payoutRequests')
+  );
+}
+
+export function subscribeAllPayoutRequestsForAdmin(
+  onData: (requests: PayoutRequest[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'payoutRequests'), limit(150));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as PayoutRequest);
+      list.sort((a, b) => {
+        const ta = a.createdAt?.toMillis() ?? Date.now();
+        const tb = b.createdAt?.toMillis() ?? Date.now();
+        return tb - ta;
+      });
+      onData(list);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, 'payoutRequests')
+  );
+}
+
+export async function createPayoutRequest(
+  creator: PublicProfile,
+  payload: {
+    amount: number;
+    currency: PayoutCurrency;
+    payoutMethod: PayoutMethodType;
+    bankOrProvider: string;
+    accountName: string;
+    accountNumber: string;
+  }
+): Promise<string> {
+  const bankOrProvider = clampText(payload.bankOrProvider, SCHEMA_LIMITS.PAYOUT_PROVIDER_MAX);
+  const accountName = clampText(payload.accountName, SCHEMA_LIMITS.PAYOUT_ACCOUNT_NAME_MAX);
+  const accountNumber = clampText(payload.accountNumber, SCHEMA_LIMITS.PAYOUT_ACCOUNT_NUMBER_MAX);
+  if (!bankOrProvider || !accountName || !accountNumber) {
+    throw new Error('Please complete your payout account details first.');
+  }
+  const cleanAmount =
+    payload.currency === 'USD'
+      ? Math.round(payload.amount * 100) / 100
+      : Math.round(payload.amount);
+  if (!Number.isFinite(cleanAmount) || cleanAmount <= 0 || cleanAmount > 10000000) {
+    throw new Error('Invalid payout amount.');
+  }
+
+  const ref = doc(collection(db, 'payoutRequests'));
+  try {
+    await setDoc(ref, {
+      id: ref.id,
+      uid: creator.uid,
+      creatorName: clampText(creator.displayName, SCHEMA_LIMITS.DISPLAY_NAME_MAX) || 'Member',
+      amount: cleanAmount,
+      currency: payload.currency,
+      payoutMethod: payload.payoutMethod,
+      bankOrProvider,
+      accountName,
+      accountNumber,
+      status: 'pending',
+      adminNote: '',
+      reviewedBy: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `payoutRequests/${ref.id}`);
+  }
+}
+
+export async function reviewPayoutRequest(
+  requestId: string,
+  status: Exclude<PayoutRequestStatus, 'pending'>,
+  adminUid: string,
+  adminNote?: string
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'payoutRequests', requestId), {
+      status,
+      adminNote: clampText(adminNote, SCHEMA_LIMITS.PAYOUT_NOTE_MAX),
+      reviewedBy: adminUid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `payoutRequests/${requestId}`);
+  }
+}
+
 

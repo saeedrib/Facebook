@@ -54,6 +54,7 @@ export function Avatar({ src, name, size = 'md', className = '' }: AvatarProps) 
     <img
       src={src}
       alt={name}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={`${SIZE_CLASSES[size]} rounded-full object-cover shrink-0 bg-slate-200 dark:bg-slate-800 ${className}`}
@@ -92,6 +93,8 @@ export function SafeImage({ src, alt, className = '', fallbackLabel }: SafeImage
     <img
       src={src}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

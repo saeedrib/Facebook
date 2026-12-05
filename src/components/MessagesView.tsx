@@ -9,6 +9,8 @@ import {
   Smile,
   ThumbsUp,
   User as UserIcon,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -24,6 +26,7 @@ import { formatRelativeTime } from '../lib/timeFormat';
 import type {
   ChatMessage,
   Conversation,
+  Friendship,
   LanguageCode,
   PublicProfile,
   TypingStatus,
@@ -33,11 +36,15 @@ import { Avatar, VerifiedBadge } from './MediaPrimitives';
 interface MessagesViewProps {
   currentUser: PublicProfile;
   profiles: PublicProfile[];
+  friendships: Friendship[];
   conversations: Conversation[];
   selectedPeerUid: string | null;
   onSelectPeerUid: (uid: string | null) => void;
   language: LanguageCode;
   onOpenProfile: (uid: string) => void;
+  onOpenFriends?: () => void;
+  onSendFriendRequest?: (targetUid: string) => Promise<void>;
+  onAcceptFriendRequest?: (friendship: Friendship) => Promise<void>;
 }
 
 const QUICK_EMOJIS = ['😀', '😂', '❤️', '😍', '👍', '🙏', '🎉', '🔥'] as const;
@@ -45,11 +52,15 @@ const QUICK_EMOJIS = ['😀', '😂', '❤️', '😍', '👍', '🙏', '🎉', 
 export function MessagesView({
   currentUser,
   profiles,
+  friendships,
   conversations,
   selectedPeerUid,
   onSelectPeerUid,
   language,
   onOpenProfile,
+  onOpenFriends,
+  onSendFriendRequest,
+  onAcceptFriendRequest,
 }: MessagesViewProps) {
   const t = TRANSLATIONS[language];
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -60,6 +71,7 @@ export function MessagesView({
   const [sendError, setSendError] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
+  const [friendActionBusy, setFriendActionBusy] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -69,9 +81,23 @@ export function MessagesView({
   const isTypingActiveRef = useRef(false);
   const lastTypingSentAtRef = useRef(0);
 
+  const acceptedFriendIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const f of friendships) {
+      if (f.status === 'accepted') {
+        const other = f.participants.find((id) => id !== currentUser.uid);
+        if (other) ids.add(other);
+      }
+    }
+    return ids;
+  }, [friendships, currentUser.uid]);
+
   const otherMembers = useMemo(
-    () => profiles.filter((p) => p.uid !== currentUser.uid),
-    [profiles, currentUser.uid]
+    () =>
+      profiles.filter(
+        (p) => p.uid !== currentUser.uid && acceptedFriendIds.has(p.uid)
+      ),
+    [profiles, currentUser.uid, acceptedFriendIds]
   );
 
   const profileMap = useMemo(
@@ -79,35 +105,40 @@ export function MessagesView({
     [profiles]
   );
 
-  const activeConversation = useMemo(
-    () =>
-      selectedPeerUid
-        ? conversations.find((c) => c.participants.includes(selectedPeerUid))
-        : undefined,
-    [conversations, selectedPeerUid]
+  const isSelectedPeerFriend = Boolean(
+    selectedPeerUid && acceptedFriendIds.has(selectedPeerUid)
   );
 
-  const activeConvId = selectedPeerUid
-    ? deterministicPairId(currentUser.uid, selectedPeerUid)
-    : null;
+  const activeConversation = useMemo(
+    () =>
+      selectedPeerUid && isSelectedPeerFriend
+        ? conversations.find((c) => c.participants.includes(selectedPeerUid))
+        : undefined,
+    [conversations, selectedPeerUid, isSelectedPeerFriend]
+  );
+
+  const activeConvId =
+    selectedPeerUid && isSelectedPeerFriend
+      ? deterministicPairId(currentUser.uid, selectedPeerUid)
+      : null;
   const hasConversation = Boolean(activeConversation);
 
   useEffect(() => {
     setSendError(null);
-    if (!activeConvId || !hasConversation) {
+    if (!activeConvId || !hasConversation || !isSelectedPeerFriend) {
       setMessages([]);
       return;
     }
     const unsub = subscribeMessages(activeConvId, currentUser.uid, setMessages);
     return () => unsub();
-  }, [activeConvId, hasConversation, currentUser.uid]);
+  }, [activeConvId, hasConversation, isSelectedPeerFriend, currentUser.uid]);
 
   useEffect(() => {
     if (typingExpiryRef.current) {
       clearTimeout(typingExpiryRef.current);
       typingExpiryRef.current = null;
     }
-    if (!activeConvId || !hasConversation || !selectedPeerUid) {
+    if (!activeConvId || !hasConversation || !selectedPeerUid || !isSelectedPeerFriend) {
       setPeerTyping(false);
       return;
     }
@@ -209,7 +240,7 @@ export function MessagesView({
   };
 
   const sendText = async (rawText: string) => {
-    if (!selectedPeerUid || !rawText.trim() || sending) return;
+    if (!selectedPeerUid || !isSelectedPeerFriend || !rawText.trim() || sending) return;
     if (typingTimeoutRef.current) {
       clearTimeout(typingTimeoutRef.current);
       typingTimeoutRef.current = null;
@@ -373,8 +404,23 @@ export function MessagesView({
         {/* Messenger Conversation List */}
         <div className="flex-1 overflow-y-auto px-2 py-1.5 pb-20 space-y-0.5">
           {orderedPeers.length === 0 ? (
-            <div className="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
-              {t.messengerEmptyHint}
+            <div className="p-6 text-center space-y-3">
+              <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+                <Users className="w-6 h-6" />
+              </div>
+              <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+                {searchQuery ? t.noMembersFound : t.messengerFriendsOnlyHint}
+              </p>
+              {!searchQuery && onOpenFriends && (
+                <button
+                  type="button"
+                  onClick={onOpenFriends}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0084FF] hover:bg-[#0073E6] text-white text-xs font-semibold cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>{t.findFriendsBtn}</span>
+                </button>
+              )}
             </div>
           ) : (
             orderedPeers.map((member) => {
@@ -466,8 +512,112 @@ export function MessagesView({
             <p className="font-display font-bold text-lg text-slate-900 dark:text-white">
               {t.messagesTitle}
             </p>
-            <p className="text-sm max-w-xs">{t.selectConversation}</p>
+            <p className="text-sm max-w-xs">
+              {otherMembers.length === 0 ? t.messengerFriendsOnlyHint : t.selectConversation}
+            </p>
+            {otherMembers.length === 0 && onOpenFriends && (
+              <button
+                type="button"
+                onClick={onOpenFriends}
+                className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0084FF] hover:bg-[#0073E6] text-white text-sm font-semibold cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>{t.findFriendsBtn}</span>
+              </button>
+            )}
           </div>
+        ) : !isSelectedPeerFriend ? (
+          (() => {
+            const pendingRel = friendships.find(
+              (f) => f.status === 'pending' && f.participants.includes(selectedPeer.uid)
+            );
+            const isIncomingReq = Boolean(
+              pendingRel && pendingRel.recipientId === currentUser.uid
+            );
+            return (
+              <div className="flex-1 flex flex-col">
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectPeerUid(null)}
+                    aria-label={t.backToList}
+                    className="md:hidden w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  <span className="font-display font-bold text-base text-slate-900 dark:text-white truncate">
+                    {selectedPeer.displayName}
+                  </span>
+                </div>
+                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3">
+                  <Avatar
+                    src={selectedPeer.avatarUrl}
+                    name={selectedPeer.displayName}
+                    size="lg"
+                  />
+                  <div className="space-y-1 max-w-sm">
+                    <p className="font-display font-bold text-lg text-slate-900 dark:text-white flex items-center justify-center gap-1.5">
+                      <span>{selectedPeer.displayName}</span>
+                      <VerifiedBadge verified={selectedPeer.isVerified} label={t.verifiedAccount} />
+                    </p>
+                    <p className="text-sm font-semibold text-[#0084FF]">
+                      {t.messageRequiresFriendTitle}
+                    </p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                      {pendingRel && !isIncomingReq
+                        ? t.friendRequestPendingHint
+                        : t.messageRequiresFriendDesc}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                    {isIncomingReq && pendingRel && onAcceptFriendRequest ? (
+                      <button
+                        type="button"
+                        disabled={friendActionBusy}
+                        onClick={async () => {
+                          setFriendActionBusy(true);
+                          try {
+                            await onAcceptFriendRequest(pendingRel);
+                          } finally {
+                            setFriendActionBusy(false);
+                          }
+                        }}
+                        className="px-4 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {t.acceptFriendToChat}
+                      </button>
+                    ) : !pendingRel && onSendFriendRequest ? (
+                      <button
+                        type="button"
+                        disabled={friendActionBusy}
+                        onClick={async () => {
+                          setFriendActionBusy(true);
+                          try {
+                            await onSendFriendRequest(selectedPeer.uid);
+                          } finally {
+                            setFriendActionBusy(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <UserPlus className="w-4 h-4" />
+                        <span>{t.addFriend}</span>
+                      </button>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenProfile(selectedPeer.uid)}
+                      className="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                    >
+                      {t.viewProfile}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()
         ) : (
           <>
             {/* Messenger Header */}

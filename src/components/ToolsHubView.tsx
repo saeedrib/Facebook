@@ -1,4 +1,5 @@
 import {
+  BadgeDollarSign,
   Briefcase,
   CalendarDays,
   Flag,
@@ -52,6 +53,12 @@ export function ToolsHubView({
       label: t.navHome,
       icon: Home,
       accent: 'text-[#1877F2] bg-[#1877F2]/10',
+    },
+    {
+      id: 'monetize',
+      label: t.navMonetize,
+      icon: BadgeDollarSign,
+      accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12',
     },
     {
       id: 'market',

@@ -6,7 +6,7 @@ export type PostContextType = 'feed' | 'page' | 'group';
 export type PostBgStyle = 'none' | 'purple' | 'rose' | 'dark' | 'blue' | 'amber' | 'emerald';
 export type StoryBgStyle = 'slate' | 'cobalt' | 'emerald' | 'amber' | 'photo';
 export type FriendshipStatus = 'pending' | 'accepted';
-export type NotificationType = 'like' | 'comment' | 'friend_request' | 'friend_accept';
+export type NotificationType = 'like' | 'comment' | 'friend_request' | 'friend_accept' | 'stars';
 export type GenderOption = 'male' | 'female' | 'other' | 'unspecified';
 export type NavTab =
   | 'feed'
@@ -19,6 +19,7 @@ export type NavTab =
   | 'services'
   | 'jobs'
   | 'events'
+  | 'monetize'
   | 'profile'
   | 'admin';
 
@@ -61,6 +62,11 @@ export const SCHEMA_LIMITS = {
   OPPORTUNITY_ORG_MAX: 80,
   OPPORTUNITY_DATE_MAX: 60,
   OPPORTUNITY_DESC_MAX: 800,
+  PAYOUT_PROVIDER_MAX: 80,
+  PAYOUT_ACCOUNT_NAME_MAX: 80,
+  PAYOUT_ACCOUNT_NUMBER_MAX: 40,
+  PAYOUT_NOTE_MAX: 240,
+  STAR_NOTE_MAX: 160,
 } as const;
 
 export interface PublicProfile {
@@ -78,6 +84,8 @@ export interface PublicProfile {
   bgColor: string;
   isPublic: boolean;
   isVerified?: boolean;
+  starsEnabled?: boolean;
+  monetizationApproved?: boolean;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -110,6 +118,7 @@ export interface Post {
   likesCount: number;
   commentsCount: number;
   sharesCount: number;
+  starsCount?: number;
   pollOptions?: string[];
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
@@ -262,6 +271,58 @@ export interface AppNotification {
   targetId: string;
   message: string;
   read: boolean;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export type PayoutMethodType = 'bank' | 'opay' | 'palmpay' | 'paypal';
+export type PayoutCurrency = 'NGN' | 'USD';
+export type StarTier = 10 | 50 | 100 | 500;
+export type PayoutRequestStatus = 'pending' | 'approved' | 'paid' | 'rejected';
+
+export interface StarGift {
+  userId: string;
+  postId: string;
+  recipientId: string;
+  senderName: string;
+  senderAvatar: string;
+  stars: number;
+  note: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface MonetizationProfile {
+  uid: string;
+  starsEnabled: boolean;
+  inStreamAdsEnabled: boolean;
+  reelsAdsEnabled: boolean;
+  bonusEnabled: boolean;
+  subscriptionsEnabled: boolean;
+  approvalRequested?: boolean;
+  adminApproved?: boolean;
+  payoutMethod: PayoutMethodType;
+  bankOrProvider: string;
+  accountName: string;
+  accountNumber: string;
+  currency: PayoutCurrency;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface PayoutRequest {
+  id: string;
+  uid: string;
+  creatorName: string;
+  amount: number;
+  currency: PayoutCurrency;
+  payoutMethod: PayoutMethodType;
+  bankOrProvider: string;
+  accountName: string;
+  accountNumber: string;
+  status: PayoutRequestStatus;
+  adminNote: string;
+  reviewedBy: string;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }

@@ -134,6 +134,12 @@ export function BackNavigationProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const activeOverlays = overlaysRef.current;
+    if (activeOverlays.length > 0) {
+      for (let i = activeOverlays.length - 1; i >= 0; i--) {
+        activeOverlays[i].onClose();
+      }
+    }
     overlaysRef.current = [];
     routeRef.current = next;
     setRoute(next);

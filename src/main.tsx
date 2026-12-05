@@ -19,9 +19,23 @@ const updateSW = registerSW({
   },
   onRegisteredSW(_swUrl, registration) {
     if (registration) {
+      let lastCheck = 0;
+      const checkUpdate = () => {
+        const now = Date.now();
+        if (now - lastCheck < 10_000) return;
+        lastCheck = now;
+        registration.update().catch(() => {});
+      };
+      checkUpdate();
       setInterval(() => {
         registration.update().catch(() => {});
-      }, 60 * 60 * 1000);
+      }, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkUpdate();
+        }
+      });
+      window.addEventListener('focus', checkUpdate);
     }
   },
 });

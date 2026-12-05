@@ -255,6 +255,7 @@ export function TopNav({
 
   const isToolSubTab =
     activeTab === 'tools' ||
+    activeTab === 'monetize' ||
     activeTab === 'market' ||
     activeTab === 'services' ||
     activeTab === 'jobs' ||
@@ -400,7 +401,9 @@ export function TopNav({
                           const targetTab: NavTab =
                             n.type === 'friend_request' || n.type === 'friend_accept'
                               ? 'friends'
-                              : 'feed';
+                              : n.type === 'stars'
+                                ? 'monetize'
+                                : 'feed';
                           if (targetTab === activeTab) {
                             setNotif(false);
                           } else {

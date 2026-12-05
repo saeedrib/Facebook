@@ -100,13 +100,16 @@ export function ProfileView({
   const [avatarUrl, setAvatarUrl] = useState(viewedProfile.avatarUrl);
   const [coverUrl, setCoverUrl] = useState(viewedProfile.coverUrl);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   const quickAvatarInputRef = useRef<HTMLInputElement | null>(null);
+  const quickCoverInputRef = useRef<HTMLInputElement | null>(null);
   const modalAvatarInputRef = useRef<HTMLInputElement | null>(null);
   const modalCoverInputRef = useRef<HTMLInputElement | null>(null);
+  const firstNameInputRef = useRef<HTMLInputElement | null>(null);
 
   const [currPass, setCurrPass] = useState('');
   const [newPass, setNewPass] = useState('');
@@ -131,7 +134,7 @@ export function ProfileView({
     ? friendships.find((f) => f.participants.includes(viewedProfile.uid))
     : undefined;
 
-  const openEditor = () => {
+  const openEditor = (focusName = false) => {
     setFirstName(viewedProfile.firstName);
     setLastName(viewedProfile.lastName);
     setHandle(viewedProfile.handle);
@@ -143,8 +146,12 @@ export function ProfileView({
     setAvatarUrl(viewedProfile.avatarUrl);
     setCoverUrl(viewedProfile.coverUrl);
     setPhotoError(null);
+    setSaveError(null);
     setEditOpen(true);
     pushOverlay('edit-profile', () => setEditOpen(false));
+    if (focusName) {
+      setTimeout(() => firstNameInputRef.current?.focus(), 80);
+    }
   };
 
   const closeEditor = () => {
@@ -206,6 +213,38 @@ export function ProfileView({
     }
   };
 
+  const handleQuickCoverChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || uploadingPhoto) return;
+    setUploadingPhoto(true);
+    setPhotoError(null);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, {
+        maxWidth: 720,
+        maxHeight: 320,
+        maxLength: SCHEMA_LIMITS.COVER_URL_MAX - 1000,
+      });
+      await onUpdateProfile({
+        firstName: viewedProfile.firstName,
+        lastName: viewedProfile.lastName,
+        displayName: viewedProfile.displayName,
+        handle: viewedProfile.handle,
+        bio: viewedProfile.bio,
+        location: viewedProfile.location,
+        workplace: viewedProfile.workplace,
+        gender: viewedProfile.gender,
+        bgColor: viewedProfile.bgColor,
+        avatarUrl: viewedProfile.avatarUrl,
+        coverUrl: compressed,
+      });
+    } catch {
+      setPhotoError(t.photoTooLargeError);
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const handleModalAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -251,6 +290,7 @@ export function ProfileView({
     e.preventDefault();
     if (!firstName.trim() || !lastName.trim() || saving) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await onUpdateProfile({
         firstName,
@@ -266,6 +306,12 @@ export function ProfileView({
         coverUrl,
       });
       closeEditor();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error && err.message
+          ? err.message
+          : t.photoTooLargeError
+      );
     } finally {
       setSaving(false);
     }
@@ -326,18 +372,38 @@ export function ProfileView({
       )}
       {/* Cover + Identity Card */}
       <section className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-        <div className="h-48 sm:h-64 bg-slate-200 dark:bg-slate-800 overflow-hidden">
+        <div className="relative h-48 sm:h-64 bg-slate-200 dark:bg-slate-800 overflow-hidden">
           <SafeImage
             src={viewedProfile.coverUrl || GENERATED_ASSETS.communityCover}
             alt={`${viewedProfile.displayName} cover`}
             className="w-full h-full object-cover"
           />
+          {(isOwnProfile || isAdmin) && (
+            <>
+              <input
+                ref={quickCoverInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleQuickCoverChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => quickCoverInputRef.current?.click()}
+                disabled={uploadingPhoto}
+                className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-black/65 hover:bg-black/80 text-white text-xs font-semibold flex items-center gap-1.5 backdrop-blur-xs shadow-sm cursor-pointer disabled:opacity-60"
+              >
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+                <span>{uploadingPhoto ? t.photoProcessing : t.coverPhoto}</span>
+              </button>
+            </>
+          )}
         </div>
 
         <div className="px-6 pb-5">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-14">
             <div className="flex flex-col sm:flex-row sm:items-end gap-4">
-              <div className="relative p-1 rounded-full bg-white dark:bg-[#181F29] w-fit">
+              <div className="relative p-1 rounded-full bg-white dark:bg-[#181F29] w-fit z-10">
                 <Avatar
                   src={viewedProfile.avatarUrl}
                   name={viewedProfile.displayName}
@@ -366,13 +432,24 @@ export function ProfileView({
                 )}
               </div>
               <div className="pb-1 space-y-1">
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
                   <span>{viewedProfile.displayName}</span>
                   <VerifiedBadge
                     verified={viewedProfile.isVerified}
                     size="md"
                     label={t.verifiedAccount}
                   />
+                  {(isOwnProfile || isAdmin) && (
+                    <button
+                      type="button"
+                      onClick={() => openEditor(true)}
+                      title={t.editProfile}
+                      aria-label={t.editProfile}
+                      className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </h1>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
                   <span>@{viewedProfile.handle}</span>
@@ -396,7 +473,7 @@ export function ProfileView({
               {(isOwnProfile || isAdmin) && (
                 <button
                   type="button"
-                  onClick={openEditor}
+                  onClick={() => openEditor(false)}
                   className="px-4 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
                 >
                   <Edit3 className="w-4 h-4" />
@@ -480,6 +557,12 @@ export function ProfileView({
               )}
             </div>
           </div>
+
+          {photoError && !editOpen && (
+            <p className="mt-3 text-xs font-medium text-red-600 dark:text-red-400">
+              {photoError}
+            </p>
+          )}
 
           <div className="mt-5 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-6">
             {(['posts', 'photos', 'friends'] as const).map((tab) => (
@@ -644,6 +727,7 @@ export function ProfileView({
                     {t.firstName}
                   </label>
                   <input
+                    ref={firstNameInputRef}
                     type="text"
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
@@ -770,8 +854,8 @@ export function ProfileView({
                 </div>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-2">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
                     {t.coverPhoto}
                   </label>
@@ -789,10 +873,17 @@ export function ProfileView({
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1877F2] hover:underline cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{t.uploadFromDevice}</span>
+                    <span>{uploadingPhoto ? t.photoProcessing : t.uploadFromDevice}</span>
                   </button>
                 </div>
-                <div className="flex gap-2 overflow-x-auto pb-1 mb-2">
+                <div className="h-24 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900">
+                  <SafeImage
+                    src={coverUrl || GENERATED_ASSETS.communityCover}
+                    alt={t.coverPhoto}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-1">
                   {GALLERY_PRESETS.map((preset) => (
                     <button
                       key={preset.id}
@@ -810,11 +901,6 @@ export function ProfileView({
                     </button>
                   ))}
                 </div>
-                {coverUrl.startsWith('data:image/') && (
-                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 mb-1">
-                    ✓ {t.uploadFromDevice}
-                  </p>
-                )}
               </div>
 
               <div className="space-y-2.5">
@@ -870,6 +956,12 @@ export function ProfileView({
                 </div>
               </div>
 
+              {saveError && (
+                <p className="text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-lg px-3 py-2">
+                  {saveError}
+                </p>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -880,10 +972,10 @@ export function ProfileView({
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold cursor-pointer"
+                  disabled={saving || uploadingPhoto}
+                  className="px-5 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
                 >
-                  {t.save}
+                  {saving ? t.photoProcessing : t.save}
                 </button>
               </div>
             </form>

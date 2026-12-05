@@ -299,6 +299,87 @@ export interface TranslationBundle {
   authErrRequiredFields: string;
   authErrInvalidEmail: string;
   authResetSent: string;
+  chooseLangTitle: string;
+  chooseLangSubtitle: string;
+  messengerFriendsOnlyHint: string;
+  findFriendsBtn: string;
+  messageRequiresFriendTitle: string;
+  messageRequiresFriendDesc: string;
+  friendRequestPendingHint: string;
+  acceptFriendToChat: string;
+  loadMorePosts: string;
+  navMonetize: string;
+  monetizeTitle: string;
+  monetizeSubtitle: string;
+  estimatedEarnings: string;
+  totalEngagementLabel: string;
+  activeToolsLabel: string;
+  eligibleLabel: string;
+  activeLabel: string;
+  inProgressLabel: string;
+  enableToolBtn: string;
+  disableToolBtn: string;
+  monetizeToolsHeading: string;
+  starsTitle: string;
+  starsDesc: string;
+  reelsAdsTitle: string;
+  reelsAdsDesc: string;
+  inStreamAdsTitle: string;
+  inStreamAdsDesc: string;
+  bonusTitle: string;
+  bonusDesc: string;
+  subscriptionsTitle: string;
+  subscriptionsDesc: string;
+  payoutSetupTitle: string;
+  payoutSetupSubtitle: string;
+  payoutMethodLabel: string;
+  payoutCurrencyLabel: string;
+  payoutProviderLabel: string;
+  payoutAccountNameLabel: string;
+  payoutAccountNumberLabel: string;
+  savePayoutBtn: string;
+  payoutSavedMsg: string;
+  criteriaPostsLabel: string;
+  criteriaFriendsLabel: string;
+  criteriaEngagementLabel: string;
+  sendStarsBtn: string;
+  starsCountLabel: string;
+  sendStarsTitle: string;
+  sendStarsSubtitle: string;
+  sendStarsNotePlaceholder: string;
+  confirmSendStars: string;
+  starsSentSuccess: string;
+  lockedUntilEligible: string;
+  requestReviewBtn: string;
+  reviewRequestedStatus: string;
+  adminApprovedStatus: string;
+  completeMilestonesHint: string;
+  availableBalanceLabel: string;
+  totalPaidPendingLabel: string;
+  starsRevenueLabel: string;
+  requestPayoutTitle: string;
+  withdrawAmountLabel: string;
+  submitPayoutBtn: string;
+  payoutMinErr: string;
+  payoutInsufficientErr: string;
+  payoutNeedAccountErr: string;
+  payoutSubmittedMsg: string;
+  payoutHistoryTitle: string;
+  noPayoutsYet: string;
+  payoutStatusPending: string;
+  payoutStatusApproved: string;
+  payoutStatusPaid: string;
+  payoutStatusRejected: string;
+  adminMonetizeQueueTitle: string;
+  approveCreatorBtn: string;
+  revokeCreatorBtn: string;
+  adminPayoutsTitle: string;
+  approvePayoutBtn: string;
+  markPaidBtn: string;
+  rejectPayoutBtn: string;
+  adminNotePlaceholder: string;
+  monetizePendingBadge: string;
+  monetizeApprovedBadge: string;
 }
 
 const en: TranslationBundle = {
@@ -583,6 +664,87 @@ const en: TranslationBundle = {
   authErrRequiredFields: 'Please complete all required registration fields.',
   authErrInvalidEmail: 'Please enter a valid email address to receive the reset link.',
   authResetSent: 'Password reset link sent to your email. Check your Inbox or Spam folder.',
+  chooseLangTitle: 'Choose Your Language',
+  chooseLangSubtitle: 'Pick your preferred language before signing in or creating an account. You can change it anytime later in settings.',
+  messengerFriendsOnlyHint: 'Only accepted friends appear in Messages. Send or accept a friend request to start chatting.',
+  findFriendsBtn: 'Find Friends',
+  messageRequiresFriendTitle: 'Friends-Only Messaging',
+  messageRequiresFriendDesc: 'Become friends first to message each other and appear in Messenger.',
+  friendRequestPendingHint: 'Friend request is pending. Once accepted, you can chat here.',
+  acceptFriendToChat: 'Accept Friend Request',
+  loadMorePosts: 'Load more posts',
+  navMonetize: 'Monetize',
+  monetizeTitle: 'Creator Monetization',
+  monetizeSubtitle: 'Earn from your posts, short videos, stories, and fan support — just like Facebook Professional Mode.',
+  estimatedEarnings: 'Estimated Earnings',
+  totalEngagementLabel: 'Total Engagements',
+  activeToolsLabel: 'Active Tools',
+  eligibleLabel: 'Eligible',
+  activeLabel: 'Active',
+  inProgressLabel: 'In Progress',
+  enableToolBtn: 'Set Up / Enable',
+  disableToolBtn: 'Active',
+  monetizeToolsHeading: 'Monetization Programs',
+  starsTitle: 'Stars',
+  starsDesc: 'Receive fan support Stars directly on your posts, photos, and videos.',
+  reelsAdsTitle: 'Ads on Reels & Stories',
+  reelsAdsDesc: 'Earn ad revenue from short phone videos and daily story views.',
+  inStreamAdsTitle: 'In-Stream Ads',
+  inStreamAdsDesc: 'Place ads on your videos and high-engagement community posts.',
+  bonusTitle: 'Performance Bonus',
+  bonusDesc: 'Earn monthly rewards based on likes, comments, shares, and reach.',
+  subscriptionsTitle: 'Creator Subscriptions',
+  subscriptionsDesc: 'Let your biggest supporters subscribe monthly for exclusive perks.',
+  payoutSetupTitle: 'Payout Account Setup',
+  payoutSetupSubtitle: 'Add your bank or mobile wallet details to receive creator payouts.',
+  payoutMethodLabel: 'Payout Method',
+  payoutCurrencyLabel: 'Currency',
+  payoutProviderLabel: 'Bank / Provider Name',
+  payoutAccountNameLabel: 'Account Holder Name',
+  payoutAccountNumberLabel: 'Account Number / PayPal Email',
+  savePayoutBtn: 'Save Payout Account',
+  payoutSavedMsg: 'Monetization preferences & payout account saved!',
+  criteriaPostsLabel: 'Posts',
+  criteriaFriendsLabel: 'Friends',
+  criteriaEngagementLabel: 'Engagements',
+  sendStarsBtn: 'Stars',
+  starsCountLabel: 'stars',
+  sendStarsTitle: 'Send Stars',
+  sendStarsSubtitle: 'Support this creator directly on their post.',
+  sendStarsNotePlaceholder: 'Add a short appreciation note (optional)...',
+  confirmSendStars: 'Send Stars',
+  starsSentSuccess: 'Stars sent!',
+  lockedUntilEligible: 'Locked',
+  requestReviewBtn: 'Request Creator Review',
+  reviewRequestedStatus: 'Review Requested — Pending Admin',
+  adminApprovedStatus: 'Admin Approved',
+  completeMilestonesHint: 'Reach 100% milestones or request Admin approval to activate.',
+  availableBalanceLabel: 'Available Balance',
+  totalPaidPendingLabel: 'Withdrawn / Pending',
+  starsRevenueLabel: 'Stars Received',
+  requestPayoutTitle: 'Request Payout',
+  withdrawAmountLabel: 'Withdrawal Amount',
+  submitPayoutBtn: 'Submit Payout Request',
+  payoutMinErr: 'Minimum withdrawal is ₦5,000 (or $5 USD).',
+  payoutInsufficientErr: 'Requested amount exceeds your available balance.',
+  payoutNeedAccountErr: 'Save your bank or mobile wallet details below first.',
+  payoutSubmittedMsg: 'Payout request submitted for Admin review.',
+  payoutHistoryTitle: 'Payout Requests History',
+  noPayoutsYet: 'No payout requests submitted yet.',
+  payoutStatusPending: 'Pending Review',
+  payoutStatusApproved: 'Approved',
+  payoutStatusPaid: 'Paid',
+  payoutStatusRejected: 'Rejected',
+  adminMonetizeQueueTitle: 'Creator Monetization Approvals',
+  approveCreatorBtn: 'Approve Creator',
+  revokeCreatorBtn: 'Revoke',
+  adminPayoutsTitle: 'Payout Requests Queue',
+  approvePayoutBtn: 'Approve',
+  markPaidBtn: 'Mark Paid',
+  rejectPayoutBtn: 'Reject',
+  adminNotePlaceholder: 'Optional payout note or reference...',
+  monetizePendingBadge: 'Requested Review',
+  monetizeApprovedBadge: 'Approved',
 };
 
 const ha: TranslationBundle = {
@@ -867,6 +1029,87 @@ const ha: TranslationBundle = {
   authErrRequiredFields: 'Da fatan za ka cike duka guraben da ake buƙata.',
   authErrInvalidEmail: 'Da fatan za ka sanya cikakken adireshin imel.',
   authResetSent: 'An aika hanyar sabunta kalmar sirri zuwa imel ɗinka.',
+  chooseLangTitle: 'Zaɓi Harshenka',
+  chooseLangSubtitle: 'Zaɓi yaren da kake so kafin shiga ko buɗe asusu. Za ka iya canja shi daga baya a kowane lokaci.',
+  messengerFriendsOnlyHint: 'Abokanka kawai za su bayyana a wajen Saƙo. Ku zama abokai tukuna don tattaunawa.',
+  findFriendsBtn: 'Nemo Abokai',
+  messageRequiresFriendTitle: 'Saƙonni Ga Abokai Kaɗai',
+  messageRequiresFriendDesc: 'Ku zama abokai tukuna kafin ku fara tura saƙo da juna a Messenger.',
+  friendRequestPendingHint: 'An tura buƙatar abota. Da zarar an amince za ku iya hira anan.',
+  acceptFriendToChat: 'Amince da Abota',
+  loadMorePosts: 'Nuna ƙarin labarai',
+  navMonetize: 'Monetize (Samun Kuɗi)',
+  monetizeTitle: 'Samun Kuɗi (Monetization)',
+  monetizeSubtitle: 'Sami kuɗi daga labaranka, gajerun bidiyo, stories, da tallafin masoya kamar Facebook.',
+  estimatedEarnings: 'Kuɗin da Ake Tsammani',
+  totalEngagementLabel: 'Jimillar Amsa',
+  activeToolsLabel: 'Tsare-tsaren da ke Aiki',
+  eligibleLabel: 'Ya Cancanta',
+  activeLabel: 'Yana Aiki',
+  inProgressLabel: 'Ana Kan Hanya',
+  enableToolBtn: 'Kunna',
+  disableToolBtn: 'Yana Aiki',
+  monetizeToolsHeading: 'Hanyoyin Samun Kuɗi',
+  starsTitle: 'Stars (Tallafin Masoya)',
+  starsDesc: 'Karɓi taurari masu daraja daga masoya da abokai akan labaranka da bidiyo.',
+  reelsAdsTitle: 'Tallace-tallace a Reels & Stories',
+  reelsAdsDesc: 'Sami kuɗi daga gajerun bidiyo da labarun yau da mutane ke kallo.',
+  inStreamAdsTitle: 'In-Stream Ads',
+  inStreamAdsDesc: 'Saka tallace-tallace cikin bidiyoyinka da labaran da ke samun yawan kallo.',
+  bonusTitle: 'Performance Bonus',
+  bonusDesc: 'Ƙarin kyautar kuɗi duk wata gwargwadon yawan likes, sharhi, da rabawa.',
+  subscriptionsTitle: 'Subscriptions (Biyan Wata-wata)',
+  subscriptionsDesc: 'Ba wa masoya damar biyan kuɗi duk wata don goyon bayan aikinka.',
+  payoutSetupTitle: 'Saita Asusun Karɓar Kuɗi',
+  payoutSetupSubtitle: 'Saka bayanan banki, OPay, PalmPay, ko PayPal don karɓar kuɗinka.',
+  payoutMethodLabel: 'Hanyar Biya',
+  payoutCurrencyLabel: 'Nau’in Kuɗi',
+  payoutProviderLabel: 'Sunan Banki / Kamfani',
+  payoutAccountNameLabel: 'Sunan Mai Asusu',
+  payoutAccountNumberLabel: 'Lambar Asusu / Imel ɗin PayPal',
+  savePayoutBtn: 'Ajiye Asusun Biya',
+  payoutSavedMsg: 'An ajiye tsarin samun kuɗi da asusun karɓa cikin nasara!',
+  criteriaPostsLabel: 'Labarai',
+  criteriaFriendsLabel: 'Abokai',
+  criteriaEngagementLabel: 'Likes & Sharhi',
+  sendStarsBtn: 'Stars',
+  starsCountLabel: 'stars',
+  sendStarsTitle: 'Aika Taurari (Stars)',
+  sendStarsSubtitle: 'Tallafa wa mai wannan labari kai tsaye da taurari.',
+  sendStarsNotePlaceholder: 'Rubuta gajeren saƙon godiya (ba dole ba)...',
+  confirmSendStars: 'Aika Stars',
+  starsSentSuccess: 'An aika Stars!',
+  lockedUntilEligible: 'A Rufe',
+  requestReviewBtn: 'Nemi Amincewar Admin',
+  reviewRequestedStatus: 'An Nemi Bita — Ana Jiran Admin',
+  adminApprovedStatus: 'Admin Ya Amince',
+  completeMilestonesHint: 'Cika sharuɗɗa 100% ko ka nemi amincewar Admin don kunnawa.',
+  availableBalanceLabel: 'Kuɗin da Za a Iya Cirewa',
+  totalPaidPendingLabel: 'An Biya / Ana Jira',
+  starsRevenueLabel: 'Stars da Aka Samu',
+  requestPayoutTitle: 'Buƙatar Cire Kuɗi',
+  withdrawAmountLabel: 'Adadin Kuɗin da Za a Cire',
+  submitPayoutBtn: 'Aika Buƙatar Cirewa',
+  payoutMinErr: 'Mafi ƙarancin cirewa shi ne ₦5,000 (ko $5 USD).',
+  payoutInsufficientErr: 'Adadin da aka rubuta ya fi kuɗinka da ke akwai.',
+  payoutNeedAccountErr: 'Fara ajiye bayanan banki ko walat ɗinka a ƙasa tukuna.',
+  payoutSubmittedMsg: 'An aika buƙatar cire kuɗi zuwa Admin.',
+  payoutHistoryTitle: 'Tarihin Buƙatun Cire Kuɗi',
+  noPayoutsYet: 'Babu buƙatar cire kuɗi tukuna.',
+  payoutStatusPending: 'Ana Dubawa',
+  payoutStatusApproved: 'An Amince',
+  payoutStatusPaid: 'An Biya',
+  payoutStatusRejected: 'An Ƙi',
+  adminMonetizeQueueTitle: 'Amincewar Samun Kuɗin Masu Labarai',
+  approveCreatorBtn: 'Amince',
+  revokeCreatorBtn: 'Janye',
+  adminPayoutsTitle: 'Buƙatun Cire Kuɗi (Payouts)',
+  approvePayoutBtn: 'Amince',
+  markPaidBtn: 'An Biya',
+  rejectPayoutBtn: 'Ƙi',
+  adminNotePlaceholder: 'Rubuta bayani ko lambar biya (ba dole ba)...',
+  monetizePendingBadge: 'Yana Neman Amincewa',
+  monetizeApprovedBadge: 'An Amince',
 };
 
 const yo: TranslationBundle = {
@@ -933,6 +1176,15 @@ const yo: TranslationBundle = {
   navServices: 'Awọn iṣẹ',
   navJobs: 'Awọn iṣẹ-ṣiṣe',
   navEvents: 'Awọn iṣẹlẹ',
+  navMonetize: 'Owo-ori (Monetize)',
+  chooseLangTitle: 'Yan Ede Rẹ',
+  chooseLangSubtitle: 'Yan ede ti o fẹ ki o to wọle tabi ṣẹda akọọlẹ. O le yi pada nigbakugba.',
+  messengerFriendsOnlyHint: 'Awọn ọrẹ ti a fọwọsi nikan ni o han ni ibi. Fi ibeere ọrẹ ranṣẹ lati bẹrẹ iwiregbe.',
+  findFriendsBtn: 'Wa Awọn ọrẹ',
+  loadMorePosts: 'Ṣe igbasilẹ awọn ifiweranṣẹ diẹ sii',
+  monetizeTitle: 'Owo-ori Oluṣẹda (Monetization)',
+  monetizeSubtitle: 'Jẹ owo lati awọn ifiweranṣẹ rẹ, fidio kukuru, ati atilẹyin awọn ololufẹ bii Facebook.',
+  savePayoutBtn: 'Fipamọ Akọọlẹ Isanwo',
 };
 
 const ig: TranslationBundle = {
@@ -999,6 +1251,15 @@ const ig: TranslationBundle = {
   navServices: 'Ọrụ',
   navJobs: 'Ọrụ ịrụ',
   navEvents: 'Mmemme',
+  navMonetize: 'Ịkpata Ego (Monetize)',
+  chooseLangTitle: 'Họrọ Asụsụ Gị',
+  chooseLangSubtitle: 'Họrọ asụsụ ị chọrọ tupu ị banye ma ọ bụ mepụta akaụntụ. Ị nwere ike ịgbanwe ya mgbe ọ bụla.',
+  messengerFriendsOnlyHint: 'Naanị ndị enyi a nabatara na-apụta ebe a. Zipu arịrịọ enyi iji malite mkparịta ụka.',
+  findFriendsBtn: 'Chọta Ndị Enyi',
+  loadMorePosts: 'Bulite ozi ndị ọzọ',
+  monetizeTitle: 'Ịkpata Ego Onye Okike',
+  monetizeSubtitle: 'Kpata ego site na ozi gị, obere vidiyo, na nkwado ndị na-akwado gị dịka Facebook.',
+  savePayoutBtn: 'Chekwaa Akaụntụ Ịkwụ Ụgwọ',
 };
 
 const hi: TranslationBundle = {
@@ -1065,6 +1326,15 @@ const hi: TranslationBundle = {
   navServices: 'सेवाएं',
   navJobs: 'नौकरियां',
   navEvents: 'कार्यक्रम',
+  navMonetize: 'मोनेटाइज़ (कमाई)',
+  chooseLangTitle: 'अपनी भाषा चुनें',
+  chooseLangSubtitle: 'साइन इन या नया खाता बनाने से पहले अपनी पसंदीदा भाषा चुनें। आप इसे बाद में कभी भी बदल सकते हैं।',
+  messengerFriendsOnlyHint: 'यहाँ केवल आपके मित्र ही दिखाई देते हैं। चैट शुरू करने के लिए मित्रता अनुरोध भेजें या स्वीकार करें।',
+  findFriendsBtn: 'मित्र खोजें',
+  loadMorePosts: 'और पोस्ट लोड करें',
+  monetizeTitle: 'क्रिएटर मोनेटाइज़ेशन',
+  monetizeSubtitle: 'Facebook की तरह अपनी पोस्ट, छोटे वीडियो, स्टोरीज़ और प्रशंसक सहायता से कमाएं।',
+  savePayoutBtn: 'भुगतान खाता सहेजें',
 };
 
 const fr: TranslationBundle = {
@@ -1131,6 +1401,15 @@ const fr: TranslationBundle = {
   navServices: 'Services',
   navJobs: 'Emplois',
   navEvents: 'Événements',
+  navMonetize: 'Monétiser',
+  chooseLangTitle: 'Choisissez votre langue',
+  chooseLangSubtitle: 'Sélectionnez votre langue préférée avant de vous connecter ou de créer un compte. Modifiable à tout moment.',
+  messengerFriendsOnlyHint: 'Seuls vos amis acceptés apparaissent ici. Ajoutez un ami pour commencer à discuter.',
+  findFriendsBtn: 'Trouver des amis',
+  loadMorePosts: 'Charger plus de publications',
+  monetizeTitle: 'Monétisation Créateur',
+  monetizeSubtitle: 'Gagnez des revenus grâce à vos publications, courtes vidéos, stories et soutiens de fans.',
+  savePayoutBtn: 'Enregistrer le compte de paiement',
 };
 
 const es: TranslationBundle = {
@@ -1197,6 +1476,15 @@ const es: TranslationBundle = {
   navServices: 'Servicios',
   navJobs: 'Empleos',
   navEvents: 'Eventos',
+  navMonetize: 'Monetizar',
+  chooseLangTitle: 'Elige tu idioma',
+  chooseLangSubtitle: 'Selecciona tu idioma preferido antes de iniciar sesión o registrarte. Puedes cambiarlo en cualquier momento.',
+  messengerFriendsOnlyHint: 'Solo tus amigos aceptados aparecen aquí. Envía o acepta una solicitud para chatear.',
+  findFriendsBtn: 'Buscar amigos',
+  loadMorePosts: 'Cargar más publicaciones',
+  monetizeTitle: 'Monetización de Creadores',
+  monetizeSubtitle: 'Gana dinero con tus publicaciones, videos cortos, historias y apoyo de seguidores como en Facebook.',
+  savePayoutBtn: 'Guardar cuenta de pago',
 };
 
 const pt: TranslationBundle = {
@@ -1263,6 +1551,15 @@ const pt: TranslationBundle = {
   navServices: 'Serviços',
   navJobs: 'Empregos',
   navEvents: 'Eventos',
+  navMonetize: 'Monetizar',
+  chooseLangTitle: 'Escolha seu idioma',
+  chooseLangSubtitle: 'Selecione seu idioma preferido antes de entrar ou criar uma conta. Você pode alterá-lo quando quiser.',
+  messengerFriendsOnlyHint: 'Apenas amigos aceitos aparecem aqui. Envie ou aceite um pedido de amizade para conversar.',
+  findFriendsBtn: 'Encontrar amigos',
+  loadMorePosts: 'Carregar mais publicações',
+  monetizeTitle: 'Monetização de Criadores',
+  monetizeSubtitle: 'Ganhe com suas publicações, vídeos curtos, stories e apoio dos fãs como no Facebook.',
+  savePayoutBtn: 'Salvar conta de pagamento',
 };
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {

@@ -14,14 +14,29 @@ import { PWAInstallButton } from './PWAControls';
 
 interface AuthLandingProps {
   language: LanguageCode;
+  needsLanguageChoice: boolean;
+  onConfirmInitialLanguage: (lang: LanguageCode) => void;
   onToggleLanguage: (lang: LanguageCode) => void;
   onGoogleSignIn: () => void;
   isSigningIn: boolean;
   authError: string | null;
 }
 
+const LANGUAGE_GREETINGS: Record<LanguageCode, string> = {
+  en: 'Welcome',
+  ha: 'Barka da zuwa',
+  yo: 'Ẹ kú àbọ̀',
+  ig: 'Nnọọ',
+  hi: 'नमस्ते',
+  fr: 'Bienvenue',
+  es: 'Bienvenido',
+  pt: 'Bem-vindo',
+};
+
 export function AuthLanding({
   language,
+  needsLanguageChoice,
+  onConfirmInitialLanguage,
   onToggleLanguage,
   onGoogleSignIn,
   isSigningIn,
@@ -143,6 +158,58 @@ export function AuthLanding({
   };
 
   const activeError = localError || authError;
+
+  if (needsLanguageChoice) {
+    return (
+      <div className="min-h-screen bg-[#F0F2F5] dark:bg-[#0F1419] flex flex-col justify-between px-4 py-8">
+        <div className="w-full max-w-[640px] mx-auto my-auto bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm space-y-6">
+          <div className="flex flex-col items-center text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-[#1877F2] text-white font-display font-extrabold text-2xl flex items-center justify-center shadow-sm">
+              A
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#1877F2]">
+                All In One
+              </p>
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 dark:text-white tracking-tight">
+                {t.chooseLangTitle} / Zaɓi Harshenka
+              </h1>
+              <p className="text-sm text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
+                {t.chooseLangSubtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                onClick={() => onConfirmInitialLanguage(opt.code)}
+                className="group flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/60 hover:border-[#1877F2] hover:bg-[#1877F2]/5 dark:hover:bg-[#1877F2]/15 text-left transition-all cursor-pointer active:scale-[0.99]"
+              >
+                <div className="min-w-0">
+                  <p className="font-display font-bold text-base text-slate-900 dark:text-white group-hover:text-[#1877F2] transition-colors truncate">
+                    {opt.label}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {LANGUAGE_GREETINGS[opt.code]}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#1877F2] shrink-0">
+                  {opt.shortCode}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <footer className="w-full max-w-[640px] mx-auto pt-6 text-center text-xs text-slate-500 dark:text-slate-400">
+          All In One · 2026
+        </footer>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F0F2F5] dark:bg-[#0F1419] flex flex-col justify-between">

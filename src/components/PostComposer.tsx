@@ -45,6 +45,7 @@ interface PostComposerProps {
   }) => Promise<void>;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
   openSignal?: number;
+  onOpenSignalConsumed?: () => void;
 }
 
 export function PostComposer({
@@ -53,6 +54,7 @@ export function PostComposer({
   onSubmitPost,
   inputRef,
   openSignal = 0,
+  onOpenSignalConsumed,
 }: PostComposerProps) {
   const t = TRANSLATIONS[language];
   const { pushOverlay, dismissOverlay } = useBackNavigation();
@@ -113,6 +115,7 @@ export function PostComposer({
   useEffect(() => {
     if (openSignal > 0) {
       openModal(false);
+      onOpenSignalConsumed?.();
     }
   }, [openSignal]);
 

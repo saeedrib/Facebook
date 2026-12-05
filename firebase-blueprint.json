@@ -89,6 +89,12 @@
         "isVerified": {
           "type": "boolean"
         },
+        "starsEnabled": {
+          "type": "boolean"
+        },
+        "monetizationApproved": {
+          "type": "boolean"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -228,6 +234,9 @@
           "type": "integer"
         },
         "sharesCount": {
+          "type": "integer"
+        },
+        "starsCount": {
           "type": "integer"
         },
         "pollOptions": {
@@ -787,7 +796,7 @@
         },
         "type": {
           "type": "string",
-          "enum": ["like", "comment", "friend_request", "friend_accept"]
+          "enum": ["like", "comment", "friend_request", "friend_accept", "stars"]
         },
         "targetId": {
           "type": "string",
@@ -1158,6 +1167,229 @@
         }
       },
       "required": ["id", "seededPostsCount", "seededBy", "updatedAt"]
+    },
+    "MonetizationProfile": {
+      "title": "MonetizationProfile",
+      "description": "Private creator monetization program toggles and payout bank details.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "starsEnabled": {
+          "type": "boolean"
+        },
+        "inStreamAdsEnabled": {
+          "type": "boolean"
+        },
+        "reelsAdsEnabled": {
+          "type": "boolean"
+        },
+        "bonusEnabled": {
+          "type": "boolean"
+        },
+        "subscriptionsEnabled": {
+          "type": "boolean"
+        },
+        "approvalRequested": {
+          "type": "boolean"
+        },
+        "adminApproved": {
+          "type": "boolean"
+        },
+        "payoutMethod": {
+          "type": "string",
+          "enum": ["bank", "opay", "palmpay", "paypal"]
+        },
+        "bankOrProvider": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "accountName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "accountNumber": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["NGN", "USD"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "starsEnabled",
+        "inStreamAdsEnabled",
+        "reelsAdsEnabled",
+        "bonusEnabled",
+        "subscriptionsEnabled",
+        "payoutMethod",
+        "bankOrProvider",
+        "accountName",
+        "accountNumber",
+        "currency",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StarGift": {
+      "title": "StarGift",
+      "description": "Audience Star support gift sent by a viewer on a creator post.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "postId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "senderAvatar": {
+          "type": "string",
+          "maxLength": 32000
+        },
+        "stars": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "postId",
+        "recipientId",
+        "senderName",
+        "senderAvatar",
+        "stars",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PayoutRequest": {
+      "title": "PayoutRequest",
+      "description": "Creator payout withdrawal request reviewed and settled by Admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["NGN", "USD"]
+        },
+        "payoutMethod": {
+          "type": "string",
+          "enum": ["bank", "opay", "palmpay", "paypal"]
+        },
+        "bankOrProvider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "accountNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "paid", "rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "creatorName",
+        "amount",
+        "currency",
+        "payoutMethod",
+        "bankOrProvider",
+        "accountName",
+        "accountNumber",
+        "status",
+        "adminNote",
+        "reviewedBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1248,6 +1480,18 @@
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/AppConfig" },
       "description": "Administrator app configuration and starter community seed flags."
+    },
+    "/posts/{postId}/stars/{userId}": {
+      "schema": { "$ref": "#/entities/StarGift" },
+      "description": "Audience Stars sent to support a creator post."
+    },
+    "/monetizationProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/MonetizationProfile" },
+      "description": "Private creator monetization program toggles, approval status, and payout details."
+    },
+    "/payoutRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PayoutRequest" },
+      "description": "Creator withdrawal requests reviewed and settled by Admin."
     }
   }
 }
