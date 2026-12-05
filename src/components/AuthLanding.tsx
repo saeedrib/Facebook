@@ -6,7 +6,7 @@ import {
   registerWithPhoneAndProfile,
   requestPasswordReset,
 } from '../lib/firestoreService';
-import { TRANSLATIONS } from '../lib/i18n';
+import { LANGUAGE_OPTIONS, TRANSLATIONS } from '../lib/i18n';
 import { useBackNavigation } from '../lib/BackNavigationContext';
 import type { GenderOption, LanguageCode } from '../types';
 import { SafeImage } from './MediaPrimitives';
@@ -57,24 +57,16 @@ export function AuthLanding({
   const mapAuthError = (err: unknown): string => {
     const raw = err instanceof Error ? err.message : String(err);
     if (raw.includes('auth/operation-not-allowed')) {
-      return language === 'ha'
-        ? 'Ba a kunna shiga da Lambar Waya/Imel a Firebase Console ba tukuna. Za ka iya amfani da "Shiga da Google" a ƙasa ko ka kunna Email/Password a Firebase Console.'
-        : 'Email/Password sign-in is not yet enabled in Firebase Console. Use "Continue with Google" below or enable Email/Password in Firebase Console.';
+      return t.authErrEmailDisabled;
     }
     if (raw.includes('auth/email-already-in-use')) {
-      return language === 'ha'
-        ? 'An riga an buɗe asusu da wannan lambar wayar ko imel.'
-        : 'An account already exists with this phone number or email.';
+      return t.authErrEmailInUse;
     }
     if (raw.includes('auth/invalid-credential') || raw.includes('auth/wrong-password') || raw.includes('auth/user-not-found')) {
-      return language === 'ha'
-        ? 'Lambar waya ko kalmar sirri ba daidai ba ne.'
-        : 'Incorrect phone number or password.';
+      return t.authErrInvalidCred;
     }
     if (raw.includes('auth/weak-password')) {
-      return language === 'ha'
-        ? 'Kalmar sirri ta yi rauni — sanya aƙalla haruffa 6.'
-        : 'Password must be at least 6 characters.';
+      return t.authErrWeakPass;
     }
     return raw;
   };
@@ -100,27 +92,15 @@ export function AuthLanding({
     setLocalSuccess(null);
 
     if (passwordInput.length < 6) {
-      setLocalError(
-        language === 'ha'
-          ? 'Kalmar sirri ta zama aƙalla haruffa 6.'
-          : 'Password must be at least 6 characters.'
-      );
+      setLocalError(t.authErrWeakPass);
       return;
     }
     if (passwordInput !== confirmPassword) {
-      setLocalError(
-        language === 'ha'
-          ? 'Kalmomin sirri ba su yi daidai ba.'
-          : 'Passwords do not match.'
-      );
+      setLocalError(t.authErrPassMismatch);
       return;
     }
     if (!phoneInput.trim() || !firstName.trim() || !lastName.trim() || !dateOfBirth) {
-      setLocalError(
-        language === 'ha'
-          ? 'Da fatan za ka cike duka guraben da ake buƙata.'
-          : 'Please complete all required registration fields.'
-      );
+      setLocalError(t.authErrRequiredFields);
       return;
     }
 
@@ -148,21 +128,13 @@ export function AuthLanding({
     setLocalError(null);
     setLocalSuccess(null);
     if (!resetEmail.trim() || !resetEmail.includes('@')) {
-      setLocalError(
-        language === 'ha'
-          ? 'Da fatan za ka sanya cikakken adireshin imel don karɓar saƙon sabunta kalmar sirri.'
-          : 'Please enter a valid email address to receive the password reset link.'
-      );
+      setLocalError(t.authErrInvalidEmail);
       return;
     }
     setSubmitting(true);
     try {
       await requestPasswordReset(resetEmail);
-      setLocalSuccess(
-        language === 'ha'
-          ? 'An aika hanyar sabunta kalmar sirri zuwa imel ɗinka. Duba Inbox ko Spam.'
-          : 'Password reset link sent to your email. Check your Inbox or Spam folder.'
-      );
+      setLocalSuccess(t.authResetSent);
     } catch (err) {
       setLocalError(mapAuthError(err));
     } finally {
@@ -184,30 +156,21 @@ export function AuthLanding({
           </span>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-lg shrink-0">
-          <button
-            type="button"
-            onClick={() => onToggleLanguage('ha')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              language === 'ha'
-                ? 'bg-[#1877F2] text-white'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
+        <label className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl shrink-0">
+          <Globe className="w-4 h-4 text-[#1877F2] shrink-0" />
+          <select
+            aria-label={t.languageLabel}
+            value={language}
+            onChange={(e) => onToggleLanguage(e.target.value as LanguageCode)}
+            className="bg-transparent text-sm font-semibold text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer pr-1"
           >
-            Hausa
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleLanguage('en')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              language === 'en'
-                ? 'bg-[#1877F2] text-white'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            English
-          </button>
-        </div>
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code} className="bg-white dark:bg-[#181F29] text-slate-900 dark:text-white">
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </header>
 
       <main className="w-full max-w-[1200px] mx-auto px-6 py-6 lg:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
@@ -525,11 +488,7 @@ export function AuthLanding({
 
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-start gap-2.5 text-xs text-slate-500 dark:text-slate-400">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>
-                {language === 'ha'
-                  ? 'Bayananka na sirri suna cikin cikakken tsaro a All In One.'
-                  : 'Your private credentials and profile data are protected on All In One.'}
-              </span>
+              <span>{t.privacyNoticeText}</span>
             </div>
           </div>
         </div>
@@ -537,7 +496,9 @@ export function AuthLanding({
 
       <footer className="w-full max-w-[1200px] mx-auto px-6 py-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
         <span>All In One · 2026</span>
-        <span>{language === 'ha' ? 'Hausa · English' : 'English · Hausa'}</span>
+        <span>
+          {LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.label || 'English'}
+        </span>
       </footer>
     </div>
   );

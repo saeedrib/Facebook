@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Check, Download, ImageOff, X } from 'lucide-react';
+import { Check, Download, ImageOff, X } from 'lucide-react';
 
 interface AvatarProps {
   src?: string | null;
@@ -101,7 +101,7 @@ export function SafeImage({ src, alt, className = '', fallbackLabel }: SafeImage
 
 interface VerifiedBadgeProps {
   verified?: boolean;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   label?: string;
 }
 
@@ -111,17 +111,34 @@ export function VerifiedBadge({
   label = 'Verified Account',
 }: VerifiedBadgeProps) {
   if (!verified) return null;
-  const dims = size === 'md' ? 'w-5 h-5' : 'w-4 h-4';
+  const dims =
+    size === 'lg'
+      ? 'w-6 h-6'
+      : size === 'md'
+        ? 'w-5 h-5'
+        : size === 'xs'
+          ? 'w-3.5 h-3.5'
+          : 'w-4 h-4';
   return (
     <span
       title={label}
       aria-label={label}
-      className="inline-flex items-center shrink-0"
+      className="inline-flex items-center justify-center shrink-0 align-middle"
     >
-      <BadgeCheck
-        className={`${dims} text-[#1877F2] fill-[#1877F2]/15`}
-        aria-hidden="true"
-      />
+      <svg viewBox="0 0 24 24" className={dims} aria-hidden="true">
+        <path
+          fill="#0866FF"
+          d="M12 1.5l2.18 1.53 2.66-.27 1.15 2.41 2.41 1.15-.27 2.66L21.5 12l-1.53 2.18.27 2.66-2.41 1.15-1.15 2.41-2.66-.27L12 22.5l-2.18-1.53-2.66.27-1.15-2.41-2.41-1.15.27-2.66L2.5 12l1.53-2.18-.27-2.66 2.41-1.15 1.15-2.41 2.66.27L12 1.5z"
+        />
+        <path
+          d="M8.3 12.2l2.45 2.45 5.05-5.25"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="2.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </span>
   );
 }

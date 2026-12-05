@@ -6,6 +6,7 @@ import {
   Edit3,
   Film,
   Globe,
+  ImagePlus,
   Lock,
   Maximize2,
   MessageSquare,
@@ -15,6 +16,7 @@ import {
   Share2,
   ThumbsUp,
   Trash2,
+  X,
 } from 'lucide-react';
 import { POST_BG_OPTIONS, getVideoEmbedInfo } from '../lib/assets';
 import { useBackNavigation } from '../lib/BackNavigationContext';
@@ -32,6 +34,7 @@ import {
   togglePostLike,
   updatePost,
 } from '../lib/firestoreService';
+import { compressImageFileToDataUrl } from '../lib/imageUpload';
 import { TRANSLATIONS } from '../lib/i18n';
 import { formatRelativeTime } from '../lib/timeFormat';
 import {
@@ -51,10 +54,21 @@ interface PostCardProps {
   profiles?: PublicProfile[];
   language: LanguageCode;
   authorVerified?: boolean;
+  isAdmin?: boolean;
   onOpenProfile: (uid: string) => void;
 }
 
 const VIDEO_PLAY_EVENT = 'allinone:video-play';
+
+function formatCompactCount(count: number): string {
+  if (count >= 1_000_000) {
+    return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  }
+  if (count >= 1_000) {
+    return `${(count / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  }
+  return String(count);
+}
 
 function useAutoPauseVideo(
   videoRef: RefObject<HTMLVideoElement | null>,
@@ -292,11 +306,13 @@ export function PostCard({
   profiles = [],
   language,
   authorVerified,
+  isAdmin = false,
   onOpenProfile,
 }: PostCardProps) {
   const t = TRANSLATIONS[language];
   const { pushOverlay, dismissOverlay } = useBackNavigation();
   const shareMenuRef = useRef<HTMLDivElement>(null);
+  const editPhotoInputRef = useRef<HTMLInputElement>(null);
 
   const profileMap = useMemo(
     () => new Map(profiles.map((p) => [p.uid, p])),
@@ -326,7 +342,11 @@ export function PostCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState(post.content);
+  const [editImageUrl, setEditImageUrl] = useState(post.imageUrl);
+  const [editLocation, setEditLocation] = useState(post.location);
+  const [editLikesCount, setEditLikesCount] = useState(String(post.likesCount ?? 0));
   const [editVisibility, setEditVisibility] = useState<PostVisibility>(post.visibility);
+  const [uploadingEditPhoto, setUploadingEditPhoto] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
   const [shareMenuOpen, setShareMenuOpen] = useState(false);
@@ -345,6 +365,7 @@ export function PostCard({
   };
 
   const isAuthor = post.authorId === currentUser.uid;
+  const canManagePost = isAuthor || isAdmin;
   const isLiked = likedIds.has(currentUser.uid);
   const effectiveLiked = optimisticLike !== null ? optimisticLike : isLiked;
   const countDelta =
@@ -447,20 +468,44 @@ export function PostCard({
     }
   };
 
+  const handleEditPhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || uploadingEditPhoto) return;
+    setUploadingEditPhoto(true);
+    setActionError('');
+    try {
+      const compressed = await compressImageFileToDataUrl(file, {
+        maxWidth: 720,
+        maxHeight: 720,
+        maxLength: SCHEMA_LIMITS.POST_IMAGE_MAX - 1000,
+      });
+      setEditImageUrl(compressed);
+    } catch {
+      setActionError(t.photoTooLargeError);
+    } finally {
+      setUploadingEditPhoto(false);
+    }
+  };
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!editContent.trim() && !post.imageUrl && !post.videoUrl) || savingEdit) return;
+    if ((!editContent.trim() && !editImageUrl && !post.videoUrl) || savingEdit || uploadingEditPhoto) {
+      return;
+    }
     setActionError('');
     setSavingEdit(true);
     try {
+      const parsedLikes = Number(editLikesCount);
       await updatePost(post.id, {
         content: editContent,
-        imageUrl: post.imageUrl,
+        imageUrl: editImageUrl,
         videoUrl: post.videoUrl || '',
         bgStyle: post.bgStyle || 'none',
         visibility: editVisibility,
         feeling: post.feeling,
-        location: post.location,
+        location: editLocation,
+        ...(isAdmin && Number.isFinite(parsedLikes) ? { likesCount: parsedLikes } : {}),
       });
       setEditing(false);
     } catch (err) {
@@ -577,7 +622,7 @@ export function PostCard({
           </div>
         </div>
 
-        {isAuthor && (
+        {canManagePost && (
           <div className="relative shrink-0">
             <button
               type="button"
@@ -597,6 +642,9 @@ export function PostCard({
                   type="button"
                   onClick={() => {
                     setEditContent(post.content);
+                    setEditImageUrl(post.imageUrl);
+                    setEditLocation(post.location);
+                    setEditLikesCount(String(post.likesCount ?? 0));
                     setEditVisibility(post.visibility);
                     setEditing(true);
                     setMenuOpen(false);
@@ -642,22 +690,93 @@ export function PostCard({
             value={editContent}
             onChange={(e) => setEditContent(e.target.value)}
             maxLength={SCHEMA_LIMITS.POST_CONTENT_MAX}
-            rows={3}
+            rows={4}
             className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-3 text-[17px] text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
           />
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setEditVisibility((v) => (v === 'public' ? 'private' : 'public'))}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 cursor-pointer"
-            >
-              {editVisibility === 'public' ? (
-                <Globe className="w-3.5 h-3.5" />
-              ) : (
-                <Lock className="w-3.5 h-3.5" />
-              )}
-              <span>{editVisibility === 'public' ? t.publicLabel : t.privateLabel}</span>
-            </button>
+
+          <input
+            ref={editPhotoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleEditPhotoSelect}
+            className="hidden"
+          />
+
+          {editImageUrl && (
+            <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900">
+              <SafeImage
+                src={editImageUrl}
+                alt={displayAuthorName}
+                className="w-full max-h-64 object-contain"
+              />
+              <button
+                type="button"
+                onClick={() => setEditImageUrl('')}
+                aria-label={t.removeImage}
+                className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/65 text-white hover:bg-black/80 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          <div className={`grid gap-2 ${isAdmin ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+            <input
+              type="text"
+              value={editLocation}
+              onChange={(e) => setEditLocation(e.target.value)}
+              maxLength={SCHEMA_LIMITS.LOCATION_MAX}
+              placeholder={t.location}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+            />
+            {isAdmin && (
+              <div className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1.5">
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                  {t.likesCount}:
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  value={editLikesCount}
+                  onChange={(e) => setEditLikesCount(e.target.value)}
+                  className="w-full bg-transparent text-sm font-semibold text-slate-900 dark:text-white focus:outline-none tabular-nums"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => editPhotoInputRef.current?.click()}
+                disabled={uploadingEditPhoto}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-emerald-600" />
+                <span>
+                  {uploadingEditPhoto
+                    ? t.photoProcessing
+                    : editImageUrl
+                      ? t.changePhoto
+                      : t.uploadFromDevice}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEditVisibility((v) => (v === 'public' ? 'private' : 'public'))}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 cursor-pointer"
+              >
+                {editVisibility === 'public' ? (
+                  <Globe className="w-3.5 h-3.5" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5" />
+                )}
+                <span>{editVisibility === 'public' ? t.publicLabel : t.privateLabel}</span>
+              </button>
+            </div>
 
             <div className="flex items-center gap-2">
               <button
@@ -669,7 +788,11 @@ export function PostCard({
               </button>
               <button
                 type="submit"
-                disabled={savingEdit || (!editContent.trim() && !post.imageUrl && !post.videoUrl)}
+                disabled={
+                  savingEdit ||
+                  uploadingEditPhoto ||
+                  (!editContent.trim() && !editImageUrl && !post.videoUrl)
+                }
                 className="px-4 py-1.5 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] disabled:opacity-50 cursor-pointer"
               >
                 {t.save}
@@ -708,12 +831,16 @@ export function PostCard({
           type="button"
           onClick={openImageViewer}
           aria-label={t.viewPhoto}
-          className="relative block w-full bg-slate-100 dark:bg-slate-900 max-h-[520px] overflow-hidden border-y border-slate-100 dark:border-slate-800 cursor-zoom-in group"
+          className="relative block w-full bg-slate-100 dark:bg-slate-900 max-h-[560px] overflow-hidden border-y border-slate-100 dark:border-slate-800 cursor-zoom-in group"
         >
           <SafeImage
             src={post.imageUrl}
             alt={post.content.slice(0, 80) || displayAuthorName}
-            className="w-full max-h-[520px] object-cover group-hover:scale-[1.01] transition-transform duration-200"
+            className={`w-full ${
+              post.imageUrl.startsWith('/assets/aistudio/')
+                ? 'max-h-[560px] object-contain mx-auto'
+                : 'max-h-[520px] object-cover'
+            } group-hover:scale-[1.01] transition-transform duration-200`}
           />
           <span className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-black/55 text-white/95 backdrop-blur-xs flex items-center justify-center opacity-80 group-hover:opacity-100 transition-opacity shadow">
             <Maximize2 className="w-4 h-4" />
@@ -816,8 +943,8 @@ export function PostCard({
               <ThumbsUp className="w-3 h-3 fill-white" />
             </span>
           )}
-          <span>
-            {displayLikesCount} {t.likesCount}
+          <span title={displayLikesCount.toLocaleString()}>
+            {formatCompactCount(displayLikesCount)} {t.likesCount}
           </span>
         </span>
         <div className="flex items-center gap-2.5 tabular-nums">
@@ -826,11 +953,11 @@ export function PostCard({
             onClick={() => setCommentsOpen((prev) => !prev)}
             className="hover:underline cursor-pointer"
           >
-            {post.commentsCount} {t.commentsCount}
+            {formatCompactCount(post.commentsCount)} {t.commentsCount}
           </button>
           <span aria-hidden="true">·</span>
           <span>
-            {post.sharesCount} {t.sharesCount}
+            {formatCompactCount(post.sharesCount)} {t.sharesCount}
           </span>
         </div>
       </div>
@@ -973,7 +1100,7 @@ export function PostCard({
                       <span className="tabular-nums">
                         {formatRelativeTime(c.createdAt, language)}
                       </span>
-                      {(c.authorId === currentUser.uid || isAuthor) && (
+                      {(c.authorId === currentUser.uid || canManagePost) && (
                         <button
                           type="button"
                           onClick={async () => {

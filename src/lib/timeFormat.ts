@@ -6,7 +6,7 @@ export function formatRelativeTime(
   ts: Timestamp | null | undefined,
   lang: LanguageCode
 ): string {
-  const t = TRANSLATIONS[lang];
+  const t = TRANSLATIONS[lang] || TRANSLATIONS.en;
   if (!ts) return t.justNow;
   const ms = ts.toMillis();
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));

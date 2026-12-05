@@ -11,7 +11,7 @@ import {
   Shield,
   Sun,
 } from 'lucide-react';
-import { TRANSLATIONS } from '../lib/i18n';
+import { LANGUAGE_OPTIONS, TRANSLATIONS } from '../lib/i18n';
 import { useBackNavigation } from '../lib/BackNavigationContext';
 import { formatRelativeTime } from '../lib/timeFormat';
 import { getShareableAppUrl } from '../lib/usePWAInstall';
@@ -293,7 +293,7 @@ export function TopNav({
           </button>
 
           {/* Zone 2: Desktop Primary Navigation Links */}
-          <nav className="hidden md:flex items-center gap-5 lg:gap-7 h-full">
+          <nav className="hidden lg:flex items-center gap-5 lg:gap-7 h-full">
             {navItems.map((item) => {
               const isActive = item.activeMatch ?? activeTab === item.id;
               return (
@@ -508,22 +508,31 @@ export function TopNav({
                     <span>{darkMode ? t.lightMode : t.darkMode}</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToggleLanguage(language === 'ha' ? 'en' : 'ha');
-                      setMenu(false);
-                    }}
-                    className="w-full px-3 py-2 rounded-lg text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2.5 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
+                  <div className="w-full px-3 py-2 rounded-lg text-sm text-slate-700 dark:text-slate-200 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2.5 shrink-0">
                       <Languages className="w-4 h-4" />
                       <span>{t.languageLabel}</span>
                     </span>
-                    <span className="text-xs font-semibold text-[#1877F2]">
-                      {language === 'ha' ? 'HA' : 'EN'}
-                    </span>
-                  </button>
+                    <select
+                      aria-label={t.languageLabel}
+                      value={language}
+                      onChange={(e) => {
+                        onToggleLanguage(e.target.value as LanguageCode);
+                        setMenu(false);
+                      }}
+                      className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-[#1877F2] focus:outline-none cursor-pointer"
+                    >
+                      {LANGUAGE_OPTIONS.map((opt) => (
+                        <option
+                          key={opt.code}
+                          value={opt.code}
+                          className="bg-white dark:bg-[#181F29] text-slate-900 dark:text-white"
+                        >
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
                   <button
                     type="button"
@@ -580,7 +589,7 @@ export function TopNav({
       {/* Fixed Bottom Mobile Navigation Bar (Home, Friends, Groups, Messages, Tools) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#181F29]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(15,23,42,0.06)]"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#181F29]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(15,23,42,0.06)]"
       >
         <div className="grid grid-cols-5 items-stretch px-1 py-1">
           {navItems.map((item) => {

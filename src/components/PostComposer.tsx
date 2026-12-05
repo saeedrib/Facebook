@@ -1,23 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BarChart3,
-  Camera,
-  Film,
+  ChevronDown,
+  ChevronLeft,
   Globe,
   Image as ImageIcon,
   Lock,
   MapPin,
   Plus,
   Smile,
-  Video,
   X,
 } from 'lucide-react';
 import {
   FEELING_PRESETS,
-  GALLERY_PRESETS,
   POST_BG_OPTIONS,
   getVideoEmbedInfo,
 } from '../lib/assets';
+import { useBackNavigation } from '../lib/BackNavigationContext';
 import { uploadChunkedVideoFile } from '../lib/firestoreService';
 import { TRANSLATIONS } from '../lib/i18n';
 import { compressImageFileToDataUrl } from '../lib/imageUpload';
@@ -44,6 +44,7 @@ interface PostComposerProps {
     pollOptions?: string[];
   }) => Promise<void>;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
+  openSignal?: number;
 }
 
 export function PostComposer({
@@ -51,11 +52,14 @@ export function PostComposer({
   language,
   onSubmitPost,
   inputRef,
+  openSignal = 0,
 }: PostComposerProps) {
   const t = TRANSLATIONS[language];
-  const photoInputRef = useRef<HTMLInputElement>(null);
-  const videoInputRef = useRef<HTMLInputElement>(null);
+  const { pushOverlay, dismissOverlay } = useBackNavigation();
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+  const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const [modalOpen, setModalOpen] = useState(false);
   const [content, setContent] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
@@ -63,8 +67,8 @@ export function PostComposer({
   const [localVideoPreviewUrl, setLocalVideoPreviewUrl] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [bgStyle, setBgStyle] = useState<PostBgStyle>('none');
+  const [showBgSwatches, setShowBgSwatches] = useState(true);
 
-  const [mediaPanel, setMediaPanel] = useState<'none' | 'photo' | 'video'>('none');
   const [pollOpen, setPollOpen] = useState(false);
   const [pollChoices, setPollChoices] = useState<string[]>(['', '']);
   const [showFeelingPicker, setShowFeelingPicker] = useState(false);
@@ -84,6 +88,34 @@ export function PostComposer({
     };
   }, [localVideoPreviewUrl]);
 
+  const focusTextarea = () => {
+    setTimeout(() => {
+      const target = inputRef?.current || localTextareaRef.current;
+      target?.focus();
+    }, 60);
+  };
+
+  const openModal = (triggerMediaPicker = false) => {
+    setModalOpen(true);
+    pushOverlay('post-composer-modal', () => setModalOpen(false));
+    if (triggerMediaPicker) {
+      setTimeout(() => mediaInputRef.current?.click(), 120);
+    } else {
+      focusTextarea();
+    }
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    dismissOverlay('post-composer-modal');
+  };
+
+  useEffect(() => {
+    if (openSignal > 0) {
+      openModal(false);
+    }
+  }, [openSignal]);
+
   const validPollChoices = pollChoices.map((c) => c.trim()).filter(Boolean);
   const hasMedia = Boolean(imageUrl.trim() || videoUrl.trim() || selectedVideoFile);
   const canSubmit =
@@ -93,7 +125,7 @@ export function PostComposer({
     !processingMedia;
 
   const activeBgOption =
-    !hasMedia && mediaPanel === 'none' && !pollOpen && bgStyle !== 'none'
+    !hasMedia && !pollOpen && bgStyle !== 'none'
       ? POST_BG_OPTIONS.find((opt) => opt.id === bgStyle)
       : undefined;
 
@@ -111,44 +143,49 @@ export function PostComposer({
     setUploadProgress(null);
   };
 
-  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMediaFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setPostError('');
-    setProcessingMedia(true);
-    try {
-      const compressed = await compressImageFileToDataUrl(file, {
-        maxWidth: 960,
-        maxHeight: 720,
-        maxLength: SCHEMA_LIMITS.POST_IMAGE_MAX - 1000,
-      });
-      setImageUrl(compressed);
-      setBgStyle('none');
-    } catch {
-      setPostError(t.photoTooLargeError);
-    } finally {
-      setProcessingMedia(false);
-    }
-  };
+    setPollOpen(false);
 
-  const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setPostError('');
-    if (file.size > SCHEMA_LIMITS.POST_VIDEO_FILE_MAX_BYTES) {
-      setPostError(t.videoTooLargeError);
+    if (file.type.startsWith('video/')) {
+      if (file.size > SCHEMA_LIMITS.POST_VIDEO_FILE_MAX_BYTES) {
+        setPostError(t.videoTooLargeError);
+        return;
+      }
+      if (localVideoPreviewUrl) {
+        URL.revokeObjectURL(localVideoPreviewUrl);
+      }
+      setImageUrl('');
+      setSelectedVideoFile(file);
+      setLocalVideoPreviewUrl(URL.createObjectURL(file));
+      setVideoUrl('');
+      setBgStyle('none');
       return;
     }
-    if (localVideoPreviewUrl) {
-      URL.revokeObjectURL(localVideoPreviewUrl);
+
+    if (file.type.startsWith('image/')) {
+      setProcessingMedia(true);
+      try {
+        const compressed = await compressImageFileToDataUrl(file, {
+          maxWidth: 960,
+          maxHeight: 720,
+          maxLength: SCHEMA_LIMITS.POST_IMAGE_MAX - 1000,
+        });
+        clearSelectedVideo();
+        setImageUrl(compressed);
+        setBgStyle('none');
+      } catch {
+        setPostError(t.photoTooLargeError);
+      } finally {
+        setProcessingMedia(false);
+      }
+      return;
     }
-    const objectUrl = URL.createObjectURL(file);
-    setSelectedVideoFile(file);
-    setLocalVideoPreviewUrl(objectUrl);
-    setVideoUrl('');
-    setBgStyle('none');
+
+    setPostError(t.photoTooLargeError);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -185,11 +222,11 @@ export function PostComposer({
       setBgStyle('none');
       setFeeling('');
       setLocation('');
-      setMediaPanel('none');
       setPollOpen(false);
       setPollChoices(['', '']);
       setShowFeelingPicker(false);
       setShowLocationInput(false);
+      closeModal();
     } catch (err) {
       setPostError(
         err instanceof Error && err.message
@@ -202,506 +239,479 @@ export function PostComposer({
     }
   };
 
+  const setTextareaRefs = (el: HTMLTextAreaElement | null) => {
+    localTextareaRef.current = el;
+    if (inputRef) {
+      inputRef.current = el;
+    }
+  };
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3"
-    >
-      <div className="flex items-start gap-3">
-        <Avatar src={profile.avatarUrl} name={profile.displayName} size="md" />
-        <div className="flex-1 min-w-0 space-y-2">
-          {activeBgOption ? (
-            <div
-              className={`rounded-xl overflow-hidden ${activeBgOption.className} transition-all`}
-            >
-              <textarea
-                ref={inputRef}
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                maxLength={SCHEMA_LIMITS.POST_CONTENT_MAX}
-                rows={4}
-                placeholder={`${t.whatsOnYourMind}, ${profile.displayName.split(' ')[0]}?`}
-                className="w-full resize-none bg-transparent text-white placeholder:text-white/80 text-center font-display font-bold text-xl sm:text-2xl py-8 px-6 min-h-[160px] leading-snug focus:outline-none"
-              />
-            </div>
-          ) : (
-            <textarea
-              ref={inputRef}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              maxLength={SCHEMA_LIMITS.POST_CONTENT_MAX}
-              rows={2}
-              placeholder={`${t.whatsOnYourMind}, ${profile.displayName.split(' ')[0]}?`}
-              className="w-full resize-none rounded-xl bg-[#F0F2F5] dark:bg-slate-900 border border-transparent focus:border-[#1877F2] focus:bg-white dark:focus:bg-slate-950 px-4 py-3 text-[18px] leading-snug text-slate-900 dark:text-slate-100 placeholder:text-slate-500 focus:outline-none transition-colors"
-            />
-          )}
+    <>
+      {/* Hidden device photo/video picker shared between quick Photo button and Create Post modal */}
+      <input
+        ref={mediaInputRef}
+        type="file"
+        accept="image/*,video/*"
+        onChange={handleMediaFileChange}
+        className="hidden"
+      />
 
-          {/* Background color swatches when composer is in plain text mode */}
-          {!hasMedia && mediaPanel === 'none' && !pollOpen && (
-            <div className="flex items-center gap-2 pt-0.5 flex-wrap">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {t.postBackgroundLabel}:
-              </span>
-              <div className="flex items-center gap-1.5">
-                {POST_BG_OPTIONS.map((opt) => {
-                  const selected = bgStyle === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setBgStyle(opt.id)}
-                      title={opt.label}
-                      aria-label={opt.label}
-                      className={`w-6 h-6 rounded-md cursor-pointer transition-transform ${
-                        opt.id === 'none'
-                          ? 'bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600'
-                          : opt.className
-                      } ${
-                        selected
-                          ? 'ring-2 ring-offset-2 ring-[#1877F2] scale-105'
-                          : 'hover:scale-105'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {(feeling || location) && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              {feeling && (
-                <span className="inline-flex items-center gap-1">
-                  <span>{feeling}</span>
-                  <button
-                    type="button"
-                    onClick={() => setFeeling('')}
-                    className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                    aria-label="Clear feeling"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              )}
-              {feeling && location && <span aria-hidden="true">·</span>}
-              {location && (
-                <span className="inline-flex items-center gap-1">
-                  <span>{location}</span>
-                  <button
-                    type="button"
-                    onClick={() => setLocation('')}
-                    className="hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                    aria-label="Clear location"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              )}
-            </div>
-          )}
+      {/* Facebook-style Compact Home Status Bar */}
+      <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5">
+        <div className="relative shrink-0">
+          <Avatar src={profile.avatarUrl} name={profile.displayName} size="md" />
+          <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] ring-2 ring-white dark:ring-[#181F29]" />
         </div>
+
+        <button
+          type="button"
+          onClick={() => openModal(false)}
+          className="flex-1 min-h-[44px] px-4 py-2 rounded-full bg-[#F0F2F5] dark:bg-slate-800/90 hover:bg-slate-200/80 dark:hover:bg-slate-800 text-left text-[15px] sm:text-base text-slate-600 dark:text-slate-300 font-normal truncate cursor-pointer transition-colors"
+        >
+          {t.whatsOnYourMind}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openModal(true)}
+          className="min-h-[44px] px-2.5 py-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 shrink-0 cursor-pointer transition-colors"
+        >
+          <span className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center">
+            <ImageIcon className="w-5 h-5 text-[#45BD62]" />
+          </span>
+          <span className="text-[12px] sm:text-sm font-semibold text-slate-700 dark:text-slate-200">
+            {t.photo}
+          </span>
+        </button>
       </div>
 
-      {/* Photo Picker Panel */}
-      {mediaPanel === 'photo' && (
-        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t.chooseImage}
-            </span>
-            <div className="flex items-center gap-2">
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoFileChange}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={processingMedia}
-                onClick={() => photoInputRef.current?.click()}
-                className="px-3 py-1.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                <span>{processingMedia ? t.photoProcessing : t.uploadFromDevice}</span>
-              </button>
-              {imageUrl && (
+      {/* Full Create Post Modal */}
+      {modalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.createPostTitle}
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !posting) closeModal();
+          }}
+        >
+          <form
+            onSubmit={handleSubmit}
+            className="w-full h-full sm:h-auto sm:max-h-[90dvh] sm:max-w-[540px] bg-white dark:bg-[#181F29] sm:border sm:border-slate-200 dark:sm:border-slate-800 sm:rounded-2xl flex flex-col overflow-hidden shadow-2xl"
+          >
+            {/* Modal Header */}
+            <div className="px-4 h-14 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
-                  onClick={() => setImageUrl('')}
-                  className="text-xs font-medium text-red-600 hover:underline cursor-pointer"
+                  disabled={posting}
+                  onClick={closeModal}
+                  aria-label={t.close}
+                  className="w-10 h-10 -ml-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
                 >
-                  {t.removeImage}
+                  <ArrowLeft className="w-5 h-5" />
                 </button>
-              )}
-            </div>
-          </div>
+                <h2 className="font-display font-bold text-[19px] text-slate-900 dark:text-white truncate">
+                  {t.createPostTitle}
+                </h2>
+              </div>
 
-          <div className="grid grid-cols-5 gap-2">
-            {GALLERY_PRESETS.map((preset) => (
               <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  setImageUrl(preset.url);
-                  setBgStyle('none');
-                }}
-                className={`aspect-[4/3] rounded-lg overflow-hidden border-2 cursor-pointer ${
-                  imageUrl === preset.url ? 'border-[#1877F2]' : 'border-transparent'
+                type="submit"
+                disabled={!canSubmit}
+                className={`px-3 py-1.5 rounded-lg text-[16px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  canSubmit
+                    ? 'text-[#1877F2] hover:bg-[#1877F2]/10'
+                    : 'text-slate-300 dark:text-slate-600 cursor-not-allowed'
                 }`}
               >
-                <SafeImage
-                  src={preset.url}
-                  alt={preset.label}
-                  className="w-full h-full object-cover"
-                />
+                {posting
+                  ? uploadProgress !== null
+                    ? `${uploadProgress}%`
+                    : t.posting
+                  : t.postButton}
               </button>
-            ))}
-          </div>
-
-          <input
-            type="url"
-            value={imageUrl.startsWith('data:') ? '' : imageUrl}
-            onChange={(e) => {
-              setImageUrl(e.target.value);
-              if (e.target.value.trim()) setBgStyle('none');
-            }}
-            placeholder={t.customImageUrl}
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
-          />
-        </div>
-      )}
-
-      {/* Video Picker Panel */}
-      {mediaPanel === 'video' && (
-        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Film className="w-4 h-4 text-[#1877F2]" />
-              <span>{t.videoLabel}</span>
-            </span>
-            <div className="flex items-center gap-2">
-              <input
-                ref={videoInputRef}
-                type="file"
-                accept="video/*"
-                onChange={handleVideoFileChange}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={processingMedia || posting}
-                onClick={() => videoInputRef.current?.click()}
-                className="px-3.5 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <Video className="w-4 h-4" />
-                <span>{t.videoFromDevice}</span>
-              </button>
-              {(videoUrl || selectedVideoFile) && (
-                <button
-                  type="button"
-                  onClick={clearSelectedVideo}
-                  className="text-xs font-medium text-red-600 hover:underline cursor-pointer"
-                >
-                  {t.removeVideo}
-                </button>
-              )}
             </div>
-          </div>
 
-          <input
-            type="url"
-            value={videoUrl.startsWith('data:') ? '' : videoUrl}
-            onChange={(e) => {
-              if (selectedVideoFile) clearSelectedVideo();
-              setVideoUrl(e.target.value);
-              if (e.target.value.trim()) setBgStyle('none');
-            }}
-            placeholder={t.videoUrlPlaceholder}
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
-          />
-        </div>
-      )}
-
-      {/* Poll Builder Panel */}
-      {pollOpen && (
-        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>{t.pollToggleLabel}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setPollOpen(false);
-                setPollChoices(['', '']);
-              }}
-              className="text-xs font-medium text-red-600 hover:underline cursor-pointer"
-            >
-              {t.removePoll}
-            </button>
-          </div>
-
-          <p className="text-sm text-slate-500 dark:text-slate-400">{t.pollQuestionHint}</p>
-
-          <div className="space-y-2">
-            {pollChoices.map((choice, idx) => (
-              <div key={idx} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={choice}
-                  onChange={(e) => {
-                    const next = [...pollChoices];
-                    next[idx] = e.target.value;
-                    setPollChoices(next);
-                  }}
-                  maxLength={SCHEMA_LIMITS.POLL_OPTION_MAX}
-                  placeholder={`${t.pollOptionPlaceholder} ${idx + 1}`}
-                  className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
-                />
-                {pollChoices.length > 2 && (
+            {/* Scrollable Body */}
+            <div className="flex-1 overflow-y-auto px-4 pt-4 pb-3 space-y-4">
+              {/* Author + Privacy Dropdown Pill */}
+              <div className="flex items-center gap-3">
+                <Avatar src={profile.avatarUrl} name={profile.displayName} size="md" />
+                <div className="min-w-0 space-y-1">
+                  <p className="font-display font-bold text-[16px] text-slate-900 dark:text-white truncate">
+                    {profile.displayName}
+                    {feeling ? ` — ${feeling}` : ''}
+                    {location ? ` · ${location}` : ''}
+                  </p>
                   <button
                     type="button"
                     onClick={() =>
-                      setPollChoices((prev) => prev.filter((_, i) => i !== idx))
+                      setVisibility((v) => (v === 'public' ? 'private' : 'public'))
                     }
-                    aria-label="Remove choice"
-                    className="w-8 h-8 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#E4E6EB] dark:bg-slate-800 hover:bg-slate-300/70 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer transition-colors"
+                  >
+                    {visibility === 'public' ? (
+                      <Globe className="w-3.5 h-3.5" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {visibility === 'public' ? t.publicLabel : t.privateLabel}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Active Feeling/Location Clear Chips */}
+              {(feeling || location) && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {feeling && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 font-medium">
+                      <span>{feeling}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFeeling('')}
+                        aria-label="Clear feeling"
+                        className="cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  )}
+                  {location && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 font-medium">
+                      <MapPin className="w-3 h-3" />
+                      <span>{location}</span>
+                      <button
+                        type="button"
+                        onClick={() => setLocation('')}
+                        aria-label="Clear location"
+                        className="cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Text Input Area */}
+              {activeBgOption ? (
+                <div
+                  className={`rounded-2xl overflow-hidden ${activeBgOption.className} transition-all`}
+                >
+                  <textarea
+                    ref={setTextareaRefs}
+                    value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    maxLength={SCHEMA_LIMITS.POST_CONTENT_MAX}
+                    rows={5}
+                    placeholder={t.shareHighlightPlaceholder}
+                    className="w-full resize-none bg-transparent text-white placeholder:text-white/80 text-center font-display font-bold text-2xl py-10 px-6 min-h-[200px] leading-snug focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <textarea
+                  ref={setTextareaRefs}
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  maxLength={SCHEMA_LIMITS.POST_CONTENT_MAX}
+                  rows={5}
+                  placeholder={t.shareHighlightPlaceholder}
+                  className="w-full resize-none bg-transparent text-[21px] leading-snug text-slate-900 dark:text-slate-100 placeholder:text-slate-400 min-h-[140px] focus:outline-none"
+                />
+              )}
+
+              {/* Poll Builder */}
+              {pollOpen && (
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                      <span>{t.pollToggleLabel}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPollOpen(false);
+                        setPollChoices(['', '']);
+                      }}
+                      className="text-xs font-medium text-red-600 hover:underline cursor-pointer"
+                    >
+                      {t.removePoll}
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t.pollQuestionHint}
+                  </p>
+
+                  <div className="space-y-2">
+                    {pollChoices.map((choice, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={choice}
+                          onChange={(e) => {
+                            const next = [...pollChoices];
+                            next[idx] = e.target.value;
+                            setPollChoices(next);
+                          }}
+                          maxLength={SCHEMA_LIMITS.POLL_OPTION_MAX}
+                          placeholder={`${t.pollOptionPlaceholder} ${idx + 1}`}
+                          className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                        />
+                        {pollChoices.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPollChoices((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label="Remove choice"
+                            className="w-9 h-9 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 flex items-center justify-center cursor-pointer shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {pollChoices.length < 4 && (
+                    <button
+                      type="button"
+                      onClick={() => setPollChoices((prev) => [...prev, ''])}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1877F2] hover:underline cursor-pointer pt-0.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t.addPollOption}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Feeling Presets */}
+              {showFeelingPicker && (
+                <div className="flex flex-wrap gap-1.5">
+                  {FEELING_PRESETS.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => {
+                        setFeeling(f);
+                        setShowFeelingPicker(false);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                        feeling === f
+                          ? 'border-[#1877F2] bg-[#1877F2]/10 text-[#1877F2]'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Location Input */}
+              {showLocationInput && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    maxLength={SCHEMA_LIMITS.LOCATION_MAX}
+                    placeholder="Kano, Abuja, Lagos..."
+                    className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                  />
+                </div>
+              )}
+
+              {/* Photo Preview */}
+              {imageUrl && (
+                <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800">
+                  <SafeImage
+                    src={imageUrl}
+                    alt="Post preview"
+                    className="w-full max-h-64 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setImageUrl('')}
+                    className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/65 text-white flex items-center justify-center cursor-pointer"
+                    aria-label={t.removeImage}
                   >
                     <X className="w-4 h-4" />
                   </button>
-                )}
+                </div>
+              )}
+
+              {/* Video Preview */}
+              {videoPreview && (
+                <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
+                  <video
+                    src={videoPreview.src}
+                    controls
+                    playsInline
+                    className="w-full max-h-64 bg-black"
+                  />
+                  {selectedVideoFile && (
+                    <div className="absolute top-2 left-2 px-2.5 py-1 rounded-md bg-black/70 text-white text-xs font-medium tabular-nums">
+                      {(selectedVideoFile.size / (1024 * 1024)).toFixed(1)} MB
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={clearSelectedVideo}
+                    className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer z-10"
+                    aria-label={t.removeVideo}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {processingMedia && (
+                <p className="text-xs font-semibold text-[#1877F2]">
+                  {t.photoProcessing}
+                </p>
+              )}
+
+              {uploadProgress !== null && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#1877F2] tabular-nums">
+                    <span>{t.uploadingVideo}</span>
+                    <span>{uploadProgress}%</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-[#1877F2] transition-all duration-150"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {postError && (
+                <p className="text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-lg px-3 py-2">
+                  {postError}
+                </p>
+              )}
+            </div>
+
+            {/* Bottom Controls Stack (Swatches + Vertical Action List + Post Button) */}
+            <div className="border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#181F29] shrink-0 pb-[env(safe-area-inset-bottom)]">
+              {/* Background Color Swatch Strip */}
+              {!hasMedia && !pollOpen && (
+                <div className="px-4 py-2.5 flex items-center gap-2 overflow-x-auto border-b border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setShowBgSwatches((s) => !s)}
+                    aria-label={t.postBackgroundLabel}
+                    className="w-8 h-8 rounded-lg bg-[#F0F2F5] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <ChevronLeft
+                      className={`w-4 h-4 transition-transform ${
+                        showBgSwatches ? '' : 'rotate-180'
+                      }`}
+                    />
+                  </button>
+
+                  {showBgSwatches &&
+                    POST_BG_OPTIONS.map((opt) => {
+                      const selected = bgStyle === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setBgStyle(opt.id)}
+                          title={opt.label}
+                          aria-label={opt.label}
+                          className={`w-8 h-8 rounded-lg shrink-0 cursor-pointer transition-transform ${
+                            opt.id === 'none'
+                              ? 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600'
+                              : opt.className
+                          } ${
+                            selected
+                              ? 'ring-2 ring-offset-2 ring-[#1877F2] scale-105'
+                              : 'hover:scale-105'
+                          }`}
+                        />
+                      );
+                    })}
+                </div>
+              )}
+
+              {/* Clean Functional Action List */}
+              <div className="px-2 py-1 divide-y divide-slate-100 dark:divide-slate-800/70">
+                <button
+                  type="button"
+                  disabled={processingMedia || posting}
+                  onClick={() => mediaInputRef.current?.click()}
+                  className="w-full min-h-[46px] px-3 flex items-center gap-3.5 text-left text-[15px] font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/60 rounded-lg cursor-pointer transition-colors"
+                >
+                  <ImageIcon className="w-5 h-5 text-[#45BD62] shrink-0" />
+                  <span>{t.photosVideosAction}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !pollOpen;
+                    setPollOpen(next);
+                    if (next) {
+                      setImageUrl('');
+                      clearSelectedVideo();
+                      setBgStyle('none');
+                    }
+                  }}
+                  className="w-full min-h-[46px] px-3 flex items-center gap-3.5 text-left text-[15px] font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/60 rounded-lg cursor-pointer transition-colors"
+                >
+                  <BarChart3 className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <span>{t.createPollAction}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowLocationInput((v) => !v)}
+                  className="w-full min-h-[46px] px-3 flex items-center gap-3.5 text-left text-[15px] font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/60 rounded-lg cursor-pointer transition-colors"
+                >
+                  <MapPin className="w-5 h-5 text-[#F5533D] shrink-0" />
+                  <span>{t.addLocationAction}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowFeelingPicker((v) => !v)}
+                  className="w-full min-h-[46px] px-3 flex items-center gap-3.5 text-left text-[15px] font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/60 rounded-lg cursor-pointer transition-colors"
+                >
+                  <Smile className="w-5 h-5 text-[#F7B928] shrink-0" />
+                  <span>{t.feelingActivityAction}</span>
+                </button>
               </div>
-            ))}
-          </div>
 
-          {pollChoices.length < 4 && (
-            <button
-              type="button"
-              onClick={() => setPollChoices((prev) => [...prev, ''])}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1877F2] hover:underline cursor-pointer pt-0.5"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t.addPollOption}</span>
-            </button>
-          )}
-        </div>
-      )}
-
-      {showFeelingPicker && (
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {FEELING_PRESETS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => {
-                setFeeling(f);
-                setShowFeelingPicker(false);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                feeling === f
-                  ? 'border-[#1877F2] bg-[#1877F2]/10 text-[#1877F2]'
-                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {showLocationInput && (
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            maxLength={SCHEMA_LIMITS.LOCATION_MAX}
-            placeholder="Kano, Abuja, Lagos..."
-            className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
-          />
-        </div>
-      )}
-
-      {/* Photo Preview */}
-      {imageUrl && (
-        <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 max-h-64">
-          <SafeImage src={imageUrl} alt="Post preview" className="w-full h-56 object-cover" />
-          <button
-            type="button"
-            onClick={() => setImageUrl('')}
-            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer"
-            aria-label={t.removeImage}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Video Preview */}
-      {videoPreview && (
-        <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
-          {videoPreview.kind === 'iframe' ? (
-            <div className="aspect-video w-full">
-              <iframe
-                src={videoPreview.src}
-                title="Video preview"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                className="w-full h-full border-0"
-              />
+              {/* Bottom Full-Width Blue Post Button */}
+              <div className="p-4 pt-2">
+                <button
+                  type="submit"
+                  disabled={!canSubmit}
+                  className="w-full h-11 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white font-display font-bold text-base transition-colors cursor-pointer"
+                >
+                  {posting
+                    ? uploadProgress !== null
+                      ? `${uploadProgress}%`
+                      : t.posting
+                    : t.postButton}
+                </button>
+              </div>
             </div>
-          ) : (
-            <video
-              src={videoPreview.src}
-              controls
-              playsInline
-              className="w-full max-h-72 bg-black"
-            />
-          )}
-          {selectedVideoFile && (
-            <div className="absolute top-2 left-2 px-2.5 py-1 rounded-md bg-black/70 text-white text-xs font-medium tabular-nums">
-              {(selectedVideoFile.size / (1024 * 1024)).toFixed(1)} MB
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={clearSelectedVideo}
-            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer z-10"
-            aria-label={t.removeVideo}
-          >
-            <X className="w-4 h-4" />
-          </button>
+          </form>
         </div>
       )}
-
-      {uploadProgress !== null && (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#1877F2] tabular-nums">
-            <span>{t.uploadingVideo}</span>
-            <span>{uploadProgress}%</span>
-          </div>
-          <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-[#1877F2] transition-all duration-150"
-              style={{ width: `${uploadProgress}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {postError && (
-        <p className="text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-lg px-3 py-2">
-          {postError}
-        </p>
-      )}
-
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              setPollOpen(false);
-              setMediaPanel((m) => (m === 'photo' ? 'none' : 'photo'));
-              setBgStyle('none');
-            }}
-            className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-              mediaPanel === 'photo'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <ImageIcon className="w-4 h-4 text-emerald-600" />
-            <span>{t.photo}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setPollOpen(false);
-              setMediaPanel((m) => (m === 'video' ? 'none' : 'video'));
-              setBgStyle('none');
-            }}
-            className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-              mediaPanel === 'video'
-                ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Video className="w-4 h-4 text-rose-600" />
-            <span>{t.videoLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const next = !pollOpen;
-              setPollOpen(next);
-              if (next) {
-                setMediaPanel('none');
-                setImageUrl('');
-                clearSelectedVideo();
-                setBgStyle('none');
-              }
-            }}
-            className={`px-3 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-              pollOpen
-                ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <span>{t.pollToggleLabel}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowFeelingPicker((v) => !v)}
-            className="px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <Smile className="w-4 h-4 text-amber-500" />
-            <span>{t.feeling}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowLocationInput((v) => !v)}
-            className="px-3 py-2 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <MapPin className="w-4 h-4 text-sky-500" />
-            <span>{t.location}</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setVisibility((v) => (v === 'public' ? 'private' : 'public'))}
-            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            {visibility === 'public' ? (
-              <Globe className="w-3.5 h-3.5" />
-            ) : (
-              <Lock className="w-3.5 h-3.5" />
-            )}
-            <span>{visibility === 'public' ? t.publicLabel : t.privateLabel}</span>
-          </button>
-
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="px-5 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] disabled:opacity-50 text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
-          >
-            {posting
-              ? uploadProgress !== null
-                ? `${uploadProgress}%`
-                : t.posting
-              : t.postButton}
-          </button>
-        </div>
-      </div>
-    </form>
+    </>
   );
 }

@@ -26,6 +26,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { GENERATED_ASSETS } from './assets';
+import { COMMUNITY_SEED_ENTRIES } from './communitySeed';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   SCHEMA_LIMITS,
@@ -77,6 +78,7 @@ function sanitizeUrl(
   if (!trimmed) return '';
   if (
     trimmed.startsWith('/src/assets/') ||
+    trimmed.startsWith('/assets/aistudio/') ||
     trimmed.startsWith('https://') ||
     trimmed.startsWith('http://')
   ) {
@@ -399,7 +401,7 @@ export async function changeUserPassword(
 
 export async function ensureUserAccountDocs(
   user: User,
-  defaultLang: LanguageCode = 'ha'
+  defaultLang: LanguageCode = 'en'
 ): Promise<{ profile: PublicProfile; priv: UserPrivate }> {
   if (registrationInFlightPromise) {
     await registrationInFlightPromise.catch(() => {});
@@ -522,7 +524,7 @@ export async function ensureUserAccountDocs(
 export function subscribePublicProfiles(
   onData: (profiles: PublicProfile[]) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'profiles'), where('isPublic', '==', true), limit(100));
+  const q = query(collection(db, 'profiles'), where('isPublic', '==', true), limit(250));
   return onSnapshot(
     q,
     (snap) => {
@@ -558,7 +560,7 @@ export function subscribePublicProfiles(
 export function subscribeAllProfilesForAdmin(
   onData: (profiles: PublicProfile[]) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'profiles'), limit(200));
+  const q = query(collection(db, 'profiles'), limit(300));
   return onSnapshot(
     q,
     (snap) => {
@@ -626,7 +628,7 @@ export function subscribeFeedPosts(
   uid: string,
   onData: (posts: Post[]) => void
 ): Unsubscribe {
-  const publicQuery = query(collection(db, 'posts'), where('visibility', '==', 'public'), limit(80));
+  const publicQuery = query(collection(db, 'posts'), where('visibility', '==', 'public'), limit(200));
   const ownQuery = query(collection(db, 'posts'), where('authorId', '==', uid), limit(50));
 
   let publicPosts: Post[] = [];
@@ -640,7 +642,8 @@ export function subscribeFeedPosts(
     merged.sort((a, b) => {
       const ta = a.createdAt?.toMillis() ?? Date.now();
       const tb = b.createdAt?.toMillis() ?? Date.now();
-      return tb - ta;
+      if (Math.abs(tb - ta) > 1500) return tb - ta;
+      return b.id.localeCompare(a.id);
     });
     onData(merged);
   };
@@ -1023,12 +1026,22 @@ export async function updatePost(
     visibility: PostVisibility;
     feeling: string;
     location: string;
+    authorName?: string;
+    likesCount?: number;
   }
 ): Promise<void> {
   const content = clampText(updates.content, SCHEMA_LIMITS.POST_CONTENT_MAX);
   const imageUrl = sanitizeUrl(updates.imageUrl, SCHEMA_LIMITS.POST_IMAGE_MAX);
   const videoUrl = sanitizeVideoUrl(updates.videoUrl);
   if (!content && !imageUrl && !videoUrl) return;
+
+  const extraFields: Record<string, unknown> = {};
+  if (typeof updates.authorName === 'string' && updates.authorName.trim()) {
+    extraFields.authorName = clampText(updates.authorName, SCHEMA_LIMITS.DISPLAY_NAME_MAX);
+  }
+  if (typeof updates.likesCount === 'number' && Number.isFinite(updates.likesCount)) {
+    extraFields.likesCount = Math.max(0, Math.min(100000, Math.floor(updates.likesCount)));
+  }
 
   try {
     await updateDoc(doc(db, 'posts', postId), {
@@ -1039,6 +1052,7 @@ export async function updatePost(
       visibility: updates.visibility,
       feeling: clampText(updates.feeling, SCHEMA_LIMITS.POST_FEELING_MAX),
       location: clampText(updates.location, SCHEMA_LIMITS.LOCATION_MAX),
+      ...extraFields,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1185,8 +1199,10 @@ export async function createStory(
   payload: { caption: string; mediaUrl?: string; bgStyle: StoryBgStyle }
 ): Promise<void> {
   const caption = clampText(payload.caption, SCHEMA_LIMITS.STORY_CAPTION_MAX);
-  if (!caption) return;
-  const mediaUrl = sanitizeUrl(payload.mediaUrl);
+  const mediaUrl =
+    sanitizeUrl(payload.mediaUrl, SCHEMA_LIMITS.POST_IMAGE_MAX) ||
+    sanitizeVideoUrl(payload.mediaUrl);
+  if (!caption && !mediaUrl) return;
   const bgStyle: StoryBgStyle = mediaUrl ? 'photo' : payload.bgStyle;
   const ref = doc(collection(db, 'stories'));
 
@@ -1852,3 +1868,143 @@ export async function deleteOpportunity(itemId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, `opportunities/${itemId}`);
   }
 }
+
+export async function getCommunitySeedStatus(): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(db, 'appConfig', 'communitySeed'));
+    return snap.exists() && Number(snap.data()?.seededPostsCount || 0) >= COMMUNITY_SEED_ENTRIES.length;
+  } catch {
+    return false;
+  }
+}
+
+export async function publishStarterCommunityPosts(adminUid: string): Promise<number> {
+  try {
+    const [existingProfilesSnap, existingPostsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'profiles'), where('isPublic', '==', true), limit(250))),
+      getDocs(query(collection(db, 'posts'), where('visibility', '==', 'public'), limit(250))),
+    ]);
+
+    const existingProfileIds = new Set(existingProfilesSnap.docs.map((d) => d.id));
+    const existingPostIds = new Set(existingPostsSnap.docs.map((d) => d.id));
+
+    const batch = writeBatch(db);
+    let createdPosts = 0;
+
+    for (const entry of COMMUNITY_SEED_ENTRIES) {
+      if (!existingProfileIds.has(entry.authorId)) {
+        batch.set(doc(db, 'profiles', entry.authorId), {
+          uid: entry.authorId,
+          firstName: clampText(entry.firstName, SCHEMA_LIMITS.FIRST_NAME_MAX),
+          lastName: clampText(entry.lastName, SCHEMA_LIMITS.LAST_NAME_MAX),
+          displayName: clampText(entry.displayName, SCHEMA_LIMITS.DISPLAY_NAME_MAX),
+          handle: clampText(entry.handle, SCHEMA_LIMITS.HANDLE_MAX),
+          bio: clampText(entry.bio, SCHEMA_LIMITS.BIO_MAX),
+          avatarUrl: sanitizeUrl(entry.avatarUrl, SCHEMA_LIMITS.AVATAR_URL_MAX),
+          coverUrl: GENERATED_ASSETS.communityCover,
+          location: clampText(entry.location, SCHEMA_LIMITS.LOCATION_MAX),
+          workplace: clampText(entry.workplace, SCHEMA_LIMITS.WORKPLACE_MAX),
+          gender: entry.gender,
+          bgColor: '#F0F2F5',
+          isPublic: true,
+          isVerified: entry.isVerified,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (!existingPostIds.has(entry.postId)) {
+        const cleanPollOptions = (entry.pollOptions ?? [])
+          .map((o) => clampText(o, SCHEMA_LIMITS.POLL_OPTION_MAX))
+          .filter(Boolean)
+          .slice(0, 4);
+        const hasValidPoll = cleanPollOptions.length >= 2 && !entry.imageUrl;
+        const starterComments = entry.starterComments ?? [];
+
+        batch.set(doc(db, 'posts', entry.postId), {
+          id: entry.postId,
+          authorId: entry.authorId,
+          authorName: clampText(entry.displayName, SCHEMA_LIMITS.DISPLAY_NAME_MAX),
+          authorAvatar: sanitizeUrl(entry.avatarUrl, SCHEMA_LIMITS.AVATAR_URL_MAX),
+          content: clampText(entry.content, SCHEMA_LIMITS.POST_CONTENT_MAX),
+          imageUrl: sanitizeUrl(entry.imageUrl, SCHEMA_LIMITS.POST_IMAGE_MAX),
+          videoUrl: '',
+          bgStyle: !entry.imageUrl && !hasValidPoll ? entry.bgStyle : 'none',
+          visibility: 'public',
+          contextType: 'feed',
+          contextId: '',
+          contextName: '',
+          feeling: clampText(entry.feeling, SCHEMA_LIMITS.POST_FEELING_MAX),
+          location: clampText(entry.location, SCHEMA_LIMITS.LOCATION_MAX),
+          likesCount: Math.max(0, Math.floor(entry.likesCount ?? 0)),
+          commentsCount: starterComments.length,
+          sharesCount: Math.max(0, Math.floor(entry.sharesCount ?? 0)),
+          ...(hasValidPoll ? { pollOptions: cleanPollOptions } : {}),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        for (const comment of starterComments) {
+          batch.set(doc(db, 'posts', entry.postId, 'comments', comment.id), {
+            id: comment.id,
+            postId: entry.postId,
+            authorId: comment.authorId,
+            authorName: clampText(comment.authorName, SCHEMA_LIMITS.DISPLAY_NAME_MAX),
+            authorAvatar: sanitizeUrl(comment.authorAvatar, SCHEMA_LIMITS.AVATAR_URL_MAX),
+            text: clampText(comment.text, SCHEMA_LIMITS.COMMENT_MAX),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        createdPosts += 1;
+      }
+    }
+
+    batch.set(doc(db, 'appConfig', 'communitySeed'), {
+      id: 'communitySeed',
+      seededPostsCount: COMMUNITY_SEED_ENTRIES.length,
+      seededBy: adminUid,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return createdPosts;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'posts');
+  }
+}
+
+export async function clearStarterCommunityPosts(): Promise<number> {
+  try {
+    const [profilesSnap, postsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'profiles'), where('isPublic', '==', true), limit(250))),
+      getDocs(query(collection(db, 'posts'), where('visibility', '==', 'public'), limit(250))),
+    ]);
+
+    const batch = writeBatch(db);
+    let deletedCount = 0;
+
+    for (const d of postsSnap.docs) {
+      if (d.id.startsWith('seed_post_')) {
+        batch.delete(d.ref);
+        deletedCount += 1;
+      }
+    }
+    for (const entry of COMMUNITY_SEED_ENTRIES) {
+      for (const comment of entry.starterComments ?? []) {
+        batch.delete(doc(db, 'posts', entry.postId, 'comments', comment.id));
+      }
+    }
+    for (const d of profilesSnap.docs) {
+      if (d.id.startsWith('seed_author_')) {
+        batch.delete(d.ref);
+      }
+    }
+    batch.delete(doc(db, 'appConfig', 'communitySeed'));
+    await batch.commit();
+    return deletedCount;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'posts');
+  }
+}
+

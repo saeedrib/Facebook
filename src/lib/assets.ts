@@ -5,6 +5,10 @@ export const GENERATED_ASSETS = {
   footballPitch: '/src/assets/images/post_football_pitch_1796338027884.jpg',
   creatorPortrait: '/src/assets/images/avatar_creator_portrait_1796338028030.jpg',
   artisanCraft: '/src/assets/images/story_artisan_craft_1796338028964.jpg',
+  nelfundStudents: '/src/assets/images/nelfund_student_loan_1796472688105.jpg',
+  nigeriaPoliticsDesk: '/src/assets/images/nigeria_politics_desk_1796472688179.jpg',
+  adamawaCivicHills: '/src/assets/images/adamawa_civic_hills_1796472687075.jpg',
+  nelfundGuide: '/src/assets/images/nelfund_application_guide_1796472688258.jpg',
 } as const;
 
 export const GALLERY_PRESETS = [
@@ -67,29 +71,34 @@ export function isDarkHexColor(hex: string): boolean {
 export const POST_BG_OPTIONS = [
   { id: 'none', label: 'Classic', className: '' },
   {
+    id: 'purple',
+    label: 'Vibrant Purple',
+    className: 'bg-gradient-to-br from-[#B517FF] to-[#7C3AED]',
+  },
+  {
+    id: 'rose',
+    label: 'Crimson',
+    className: 'bg-gradient-to-br from-[#F43F5E] to-[#BE123C]',
+  },
+  {
+    id: 'dark',
+    label: 'Obsidian',
+    className: 'bg-gradient-to-br from-slate-800 to-black',
+  },
+  {
     id: 'blue',
-    label: 'Facebook Blue',
-    className: 'bg-gradient-to-br from-[#1877F2] to-[#0B52B8]',
+    label: 'Cobalt Berry',
+    className: 'bg-gradient-to-br from-[#1877F2] via-[#4F46E5] to-[#C026D3]',
+  },
+  {
+    id: 'amber',
+    label: 'Sunset',
+    className: 'bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600',
   },
   {
     id: 'emerald',
     label: 'Emerald',
     className: 'bg-gradient-to-br from-emerald-500 to-teal-700',
-  },
-  {
-    id: 'purple',
-    label: 'Berry',
-    className: 'bg-gradient-to-br from-violet-600 to-fuchsia-600',
-  },
-  {
-    id: 'amber',
-    label: 'Sunset',
-    className: 'bg-gradient-to-br from-orange-500 to-rose-600',
-  },
-  {
-    id: 'dark',
-    label: 'Night',
-    className: 'bg-gradient-to-br from-slate-800 to-slate-950',
   },
 ] as const;
 

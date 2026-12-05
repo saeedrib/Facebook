@@ -21,6 +21,7 @@ interface PagesViewProps {
   posts: Post[];
   selectedPageId: string | null;
   onSelectPageId: (pageId: string | null) => void;
+  isAdmin?: boolean;
   language: LanguageCode;
   onOpenProfile: (uid: string) => void;
 }
@@ -32,6 +33,7 @@ export function PagesView({
   posts,
   selectedPageId,
   onSelectPageId,
+  isAdmin = false,
   language,
   onOpenProfile,
 }: PagesViewProps) {
@@ -188,6 +190,7 @@ export function PagesView({
                   post={post}
                   profiles={profiles}
                   authorVerified={authorVerified}
+                  isAdmin={isAdmin}
                   currentUser={currentUser}
                   language={language}
                   onOpenProfile={onOpenProfile}

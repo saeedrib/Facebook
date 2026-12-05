@@ -141,7 +141,7 @@
         },
         "language": {
           "type": "string",
-          "enum": ["ha", "en"]
+          "enum": ["en", "ha", "yo", "ig", "hi", "fr", "es", "pt"]
         },
         "createdAt": {
           "type": "string",
@@ -195,7 +195,7 @@
         },
         "bgStyle": {
           "type": "string",
-          "enum": ["none", "blue", "emerald", "purple", "amber", "dark"]
+          "enum": ["none", "blue", "emerald", "purple", "rose", "amber", "dark"]
         },
         "visibility": {
           "type": "string",
@@ -1131,6 +1131,33 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Administrator configuration and starter community seed sentinel.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seededPostsCount": {
+          "type": "integer"
+        },
+        "seededBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "seededPostsCount", "seededBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -1217,6 +1244,10 @@
     "/opportunities/{itemId}": {
       "schema": { "$ref": "#/entities/OpportunityItem" },
       "description": "Jobs, scholarships, internships, and public events."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Administrator app configuration and starter community seed flags."
     }
   }
 }

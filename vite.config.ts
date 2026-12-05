@@ -24,7 +24,7 @@ export default defineConfig(() => {
           name: 'ALL IN ONE',
           short_name: 'ALL IN ONE',
           description:
-            'ALL IN ONE — Dandalin sada zumunta na zamani don raba labarai, hotuna, abota, da saƙonni.',
+            'ALL IN ONE — Connect with friends, share updates, stories, Pages, Groups, and real-time messages.',
           theme_color: '#071B55',
           background_color: '#071B55',
           display: 'standalone',
@@ -40,6 +40,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/__/],

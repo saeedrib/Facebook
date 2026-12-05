@@ -116,9 +116,7 @@ export function FriendsView({
 
         {acceptedFriendships.length === 0 ? (
           <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-sm text-slate-500 dark:text-slate-400">
-            {language === 'ha'
-              ? 'Babu abokai da aka haɗa tukuna. Aika buƙatar abota a ƙasa.'
-              : 'No connected friends yet. Send a friend request below to connect.'}
+            {t.friendsEmptyHint}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -181,9 +179,7 @@ export function FriendsView({
 
         {discoverableProfiles.length === 0 && outgoingRequests.length === 0 ? (
           <div className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-sm text-slate-500 dark:text-slate-400">
-            {language === 'ha'
-              ? 'Za a nuna sabbin mambobin All In One anan da zarar sun shiga.'
-              : 'New All In One members will appear here as they join the community.'}
+            {t.discoverEmptyHint}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

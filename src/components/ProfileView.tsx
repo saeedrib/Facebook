@@ -41,6 +41,7 @@ interface ProfileViewProps {
   friendships: Friendship[];
   language: LanguageCode;
   canChangePassword: boolean;
+  isAdmin?: boolean;
   canGoBack?: boolean;
   onBack?: () => void;
   onUpdateProfile: (updates: {
@@ -56,6 +57,7 @@ interface ProfileViewProps {
     avatarUrl: string;
     coverUrl: string;
   }) => Promise<void>;
+  onToggleVerify?: (uid: string, isVerified: boolean) => Promise<void>;
   onSendFriendRequest: (targetUid: string) => Promise<void>;
   onAcceptFriendRequest: (friendship: Friendship) => Promise<void>;
   onStartMessage: (targetUid: string) => Promise<void>;
@@ -70,9 +72,11 @@ export function ProfileView({
   friendships,
   language,
   canChangePassword,
+  isAdmin = false,
   canGoBack,
   onBack,
   onUpdateProfile,
+  onToggleVerify,
   onSendFriendRequest,
   onAcceptFriendRequest,
   onStartMessage,
@@ -96,6 +100,7 @@ export function ProfileView({
   const [avatarUrl, setAvatarUrl] = useState(viewedProfile.avatarUrl);
   const [coverUrl, setCoverUrl] = useState(viewedProfile.coverUrl);
   const [saving, setSaving] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
@@ -182,17 +187,17 @@ export function ProfileView({
         cropSquare: true,
       });
       await onUpdateProfile({
-        firstName: currentUser.firstName,
-        lastName: currentUser.lastName,
-        displayName: currentUser.displayName,
-        handle: currentUser.handle,
-        bio: currentUser.bio,
-        location: currentUser.location,
-        workplace: currentUser.workplace,
-        gender: currentUser.gender,
-        bgColor: currentUser.bgColor,
+        firstName: viewedProfile.firstName,
+        lastName: viewedProfile.lastName,
+        displayName: viewedProfile.displayName,
+        handle: viewedProfile.handle,
+        bio: viewedProfile.bio,
+        location: viewedProfile.location,
+        workplace: viewedProfile.workplace,
+        gender: viewedProfile.gender,
+        bgColor: viewedProfile.bgColor,
         avatarUrl: compressed,
-        coverUrl: currentUser.coverUrl,
+        coverUrl: viewedProfile.coverUrl,
       });
     } catch {
       setPhotoError(t.photoTooLargeError);
@@ -272,20 +277,14 @@ export function ProfileView({
     if (newPass.length < 6) {
       setPassMsg({
         type: 'err',
-        text:
-          language === 'ha'
-            ? 'Sabuwar kalmar sirri ta zama aƙalla haruffa 6.'
-            : 'New password must be at least 6 characters.',
+        text: t.passLengthErr,
       });
       return;
     }
     if (newPass !== confirmPass) {
       setPassMsg({
         type: 'err',
-        text:
-          language === 'ha'
-            ? 'Sabbin kalmomin sirri ba su yi daidai ba.'
-            : 'New passwords do not match.',
+        text: t.passMismatchErr,
       });
       return;
     }
@@ -298,10 +297,7 @@ export function ProfileView({
       setConfirmPass('');
       setPassMsg({
         type: 'ok',
-        text:
-          language === 'ha'
-            ? 'An sabunta kalmar sirri cikin nasara!'
-            : 'Password updated successfully!',
+        text: t.passUpdatedOk,
       });
     } catch (err) {
       setPassMsg({
@@ -347,7 +343,7 @@ export function ProfileView({
                   name={viewedProfile.displayName}
                   size="xl"
                 />
-                {isOwnProfile && (
+                {(isOwnProfile || isAdmin) && (
                   <>
                     <input
                       ref={quickAvatarInputRef}
@@ -397,27 +393,27 @@ export function ProfileView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {(isOwnProfile || isAdmin) && (
+                <button
+                  type="button"
+                  onClick={openEditor}
+                  className="px-4 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                >
+                  <Edit3 className="w-4 h-4" />
+                  <span>{t.editProfile}</span>
+                </button>
+              )}
               {isOwnProfile ? (
-                <>
+                canChangePassword && (
                   <button
                     type="button"
-                    onClick={openEditor}
-                    className="px-4 py-2 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                    onClick={openPasswordModal}
+                    className="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
                   >
-                    <Edit3 className="w-4 h-4" />
-                    <span>{t.editProfile}</span>
+                    <KeyRound className="w-4 h-4" />
+                    <span>{t.changePasswordTitle}</span>
                   </button>
-                  {canChangePassword && (
-                    <button
-                      type="button"
-                      onClick={openPasswordModal}
-                      className="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                    >
-                      <KeyRound className="w-4 h-4" />
-                      <span>{t.changePasswordTitle}</span>
-                    </button>
-                  )}
-                </>
+                )
               ) : (
                 <>
                   {!existingFriendship && (
@@ -456,6 +452,31 @@ export function ProfileView({
                     <span>{t.message}</span>
                   </button>
                 </>
+              )}
+
+              {isAdmin && onToggleVerify && (
+                <button
+                  type="button"
+                  disabled={verifyBusy}
+                  onClick={async () => {
+                    setVerifyBusy(true);
+                    try {
+                      await onToggleVerify(viewedProfile.uid, !viewedProfile.isVerified);
+                    } finally {
+                      setVerifyBusy(false);
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap border transition-colors disabled:opacity-60 ${
+                    viewedProfile.isVerified
+                      ? 'border-[#0866FF]/40 bg-[#0866FF]/10 text-[#0866FF] hover:bg-[#0866FF]/15'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100'
+                  }`}
+                >
+                  <VerifiedBadge verified={true} size="sm" label={t.verifiedAccount} />
+                  <span>
+                    {viewedProfile.isVerified ? t.unverifyMember : t.verifyMember}
+                  </span>
+                </button>
               )}
             </div>
           </div>
@@ -523,6 +544,7 @@ export function ProfileView({
                   post={p}
                   profiles={profiles}
                   authorVerified={viewedProfile.isVerified}
+                  isAdmin={isAdmin}
                   currentUser={currentUser}
                   language={language}
                   onOpenProfile={onOpenProfile}

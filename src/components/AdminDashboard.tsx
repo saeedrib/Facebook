@@ -1,25 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  BadgeCheck,
   Check,
+  Edit3,
   Eye,
   EyeOff,
   Search,
+  Sparkles,
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
 import {
+  clearStarterCommunityPosts,
   deletePost,
+  publishStarterCommunityPosts,
   setProfileVerified,
   setProfileVisibility,
   subscribeAllProfilesForAdmin,
   subscribeAllUserPrivatesForAdmin,
+  updatePost,
 } from '../lib/firestoreService';
+import { COMMUNITY_SEED_ENTRIES } from '../lib/communitySeed';
 import { TRANSLATIONS } from '../lib/i18n';
 import { formatRelativeTime } from '../lib/timeFormat';
 import type {
   LanguageCode,
   Post,
+  PostVisibility,
   PublicProfile,
   Story,
   UserPrivate,
@@ -50,7 +56,16 @@ export function AdminDashboard({
   const [allPrivates, setAllPrivates] = useState<UserPrivate[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
+  const [memberFilter, setMemberFilter] = useState<'real' | 'all' | 'verified'>('real');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [editPostContent, setEditPostContent] = useState('');
+  const [editPostLikes, setEditPostLikes] = useState('0');
+  const [editPostVisibility, setEditPostVisibility] = useState<PostVisibility>('public');
+  const [savingPostEdit, setSavingPostEdit] = useState(false);
+  const [verifyBusyUid, setVerifyBusyUid] = useState<string | null>(null);
+  const [seedBusy, setSeedBusy] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let profilesReady = false;
@@ -90,17 +105,38 @@ export function AdminDashboard({
     return counts;
   }, [posts]);
 
+  const realProfiles = useMemo(
+    () => allProfiles.filter((p) => !p.uid.startsWith('seed_author_')),
+    [allProfiles]
+  );
+
+  const seededPostsCount = useMemo(
+    () => posts.filter((p) => p.id.startsWith('seed_post_')).length,
+    [posts]
+  );
+
+  const verifiedCount = useMemo(
+    () => allProfiles.filter((p) => Boolean(p.isVerified)).length,
+    [allProfiles]
+  );
+
   const newTodayCount = useMemo(() => {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
     const cutoff = startOfToday.getTime();
-    return allProfiles.filter((p) => (p.createdAt?.toMillis() ?? 0) >= cutoff).length;
-  }, [allProfiles]);
+    return realProfiles.filter((p) => (p.createdAt?.toMillis() ?? 0) >= cutoff).length;
+  }, [realProfiles]);
 
   const filteredMembers = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
-    if (!q) return allProfiles;
-    return allProfiles.filter((p) => {
+    const base =
+      memberFilter === 'real'
+        ? realProfiles
+        : memberFilter === 'verified'
+          ? allProfiles.filter((p) => Boolean(p.isVerified))
+          : allProfiles;
+    if (!q) return base;
+    return base.filter((p) => {
       const priv = privateByUid.get(p.uid);
       return (
         p.displayName.toLowerCase().includes(q) ||
@@ -110,7 +146,7 @@ export function AdminDashboard({
         (priv?.email.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [allProfiles, privateByUid, memberSearch]);
+  }, [allProfiles, realProfiles, memberFilter, privateByUid, memberSearch]);
 
   const formatGenderLabel = (gender?: PublicProfile['gender']) => {
     if (gender === 'male') return t.genderMale;
@@ -121,7 +157,17 @@ export function AdminDashboard({
 
   const formatJoinedDate = (p: PublicProfile) => {
     if (!p.createdAt) return t.justNow;
-    return p.createdAt.toDate().toLocaleString(language === 'ha' ? 'en-NG' : 'en-US', {
+    const localeMap: Record<LanguageCode, string> = {
+      en: 'en-US',
+      ha: 'en-NG',
+      yo: 'en-NG',
+      ig: 'en-NG',
+      hi: 'hi-IN',
+      fr: 'fr-FR',
+      es: 'es-ES',
+      pt: 'pt-PT',
+    };
+    return p.createdAt.toDate().toLocaleString(localeMap[language] || 'en-US', {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
@@ -150,7 +196,7 @@ export function AdminDashboard({
             {t.totalMembers}
           </p>
           <p className="font-display text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {allProfiles.length}
+            {realProfiles.length}
           </p>
         </div>
 
@@ -182,14 +228,125 @@ export function AdminDashboard({
         </div>
       </div>
 
+      {/* Community Starter Feed (Diverse & Hausa News Posts) */}
+      <section className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="font-display font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#0866FF]" />
+            <span>Community Starter Posts ({COMMUNITY_SEED_ENTRIES.length} Diverse Authors)</span>
+          </h2>
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            {seededPostsCount >= COMMUNITY_SEED_ENTRIES.length
+              ? `${seededPostsCount} starter community posts (including NELFUND Hausa & Politics updates) are live on the Home feed.`
+              : `Publish ${COMMUNITY_SEED_ENTRIES.length} varied posts (including NELFUND Hausa & Nigerian Politics with photos, 1K–2K likes & comments).`}
+          </p>
+          {actionNotice && (
+            <p className="text-xs font-semibold text-[#0866FF]">{actionNotice}</p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {seededPostsCount < COMMUNITY_SEED_ENTRIES.length && (
+            <button
+              type="button"
+              disabled={seedBusy}
+              onClick={async () => {
+                setSeedBusy(true);
+                setActionNotice(null);
+                try {
+                  const created = await publishStarterCommunityPosts(currentUser.uid);
+                  setActionNotice(
+                    created > 0
+                      ? `Published ${created} community posts successfully.`
+                      : `All ${COMMUNITY_SEED_ENTRIES.length} starter posts are already live.`
+                  );
+                } catch (err) {
+                  setActionNotice(
+                    err instanceof Error ? err.message : 'Unable to publish starter posts.'
+                  );
+                } finally {
+                  setSeedBusy(false);
+                }
+              }}
+              className="px-4 py-2 rounded-lg bg-[#0866FF] hover:bg-[#166FE5] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+            >
+              {seedBusy ? 'Publishing...' : `Publish Missing Posts (${COMMUNITY_SEED_ENTRIES.length - seededPostsCount})`}
+            </button>
+          )}
+
+          {seededPostsCount > 0 && (
+            <button
+              type="button"
+              disabled={seedBusy}
+              onClick={async () => {
+                setSeedBusy(true);
+                setActionNotice(null);
+                try {
+                  const removed = await clearStarterCommunityPosts();
+                  setActionNotice(`Removed ${removed} starter posts.`);
+                } catch (err) {
+                  setActionNotice(
+                    err instanceof Error ? err.message : 'Unable to clear starter posts.'
+                  );
+                } finally {
+                  setSeedBusy(false);
+                }
+              }}
+              className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-red-300 hover:text-red-600 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-60"
+            >
+              Clear Starter Posts ({seededPostsCount})
+            </button>
+          )}
+        </div>
+      </section>
+
       {/* Incoming Members Table */}
       <section className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
-            {t.incomingUsersTitle} (<span className="tabular-nums">{filteredMembers.length}</span>)
-          </h2>
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-display font-bold text-base text-slate-900 dark:text-white">
+              {t.incomingUsersTitle} (<span className="tabular-nums">{filteredMembers.length}</span>)
+            </h2>
 
-          <div className="relative w-full sm:w-72">
+            <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 text-xs">
+              <button
+                type="button"
+                onClick={() => setMemberFilter('real')}
+                className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                  memberFilter === 'real'
+                    ? 'bg-white dark:bg-[#181F29] text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Real ({realProfiles.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMemberFilter('verified')}
+                className={`px-2.5 py-1 rounded-md font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  memberFilter === 'verified'
+                    ? 'bg-white dark:bg-[#181F29] text-[#0866FF] shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                <VerifiedBadge verified={true} size="xs" />
+                <span>Verified ({verifiedCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMemberFilter('all')}
+                className={`px-2.5 py-1 rounded-md font-semibold cursor-pointer ${
+                  memberFilter === 'all'
+                    ? 'bg-white dark:bg-[#181F29] text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                All ({allProfiles.length})
+              </button>
+            </div>
+          </div>
+
+          <div className="relative w-full lg:w-72">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
@@ -303,16 +460,28 @@ export function AdminDashboard({
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() =>
-                              setProfileVerified(member.uid, !member.isVerified)
-                            }
-                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                            disabled={verifyBusyUid === member.uid}
+                            onClick={async () => {
+                              setVerifyBusyUid(member.uid);
+                              try {
+                                await setProfileVerified(member.uid, !member.isVerified);
+                              } catch (err) {
+                                setActionNotice(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Unable to update verification.'
+                                );
+                              } finally {
+                                setVerifyBusyUid(null);
+                              }
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                               member.isVerified
-                                ? 'border-[#1877F2]/40 bg-[#1877F2]/10 text-[#1877F2] hover:bg-[#1877F2]/15'
+                                ? 'border-[#0866FF]/40 bg-[#0866FF]/10 text-[#0866FF] hover:bg-[#0866FF]/15'
                                 : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
                             }`}
                           >
-                            <BadgeCheck className="w-3.5 h-3.5" />
+                            <VerifiedBadge verified={true} size="xs" />
                             <span>{member.isVerified ? t.unverifyMember : t.verifyMember}</span>
                           </button>
 
@@ -371,70 +540,171 @@ export function AdminDashboard({
           </div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {posts.slice(0, 25).map((post) => {
+            {posts.slice(0, 30).map((post) => {
               const liveAuthor = profileMap.get(post.authorId);
               const authorName = liveAuthor?.displayName || post.authorName;
               const authorAvatar = liveAuthor ? liveAuthor.avatarUrl : post.authorAvatar;
+              const isEditingThis = editingPostId === post.id;
               return (
               <div
                 key={post.id}
-                className="px-5 py-3 flex items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                className="px-5 py-3 space-y-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/40"
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <Avatar src={authorAvatar} name={authorName} size="xs" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="font-semibold text-slate-900 dark:text-white truncate">
-                        {authorName}
-                      </span>
-                      <span aria-hidden="true" className="text-slate-400">·</span>
-                      <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                        {formatRelativeTime(post.createdAt, language)}
-                      </span>
-                      <span aria-hidden="true" className="text-slate-400">·</span>
-                      <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                        {post.likesCount} {t.likesCount} · {post.commentsCount} {t.commentsCount}
-                      </span>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <Avatar src={authorAvatar} name={authorName} size="xs" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="font-semibold text-slate-900 dark:text-white truncate">
+                          {authorName}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                          {formatRelativeTime(post.createdAt, language)}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-400">·</span>
+                        <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                          {post.likesCount} {t.likesCount} · {post.commentsCount} {t.commentsCount}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                        {post.content}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                      {post.content}
-                    </p>
+                  </div>
+
+                  <div className="shrink-0 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isEditingThis) {
+                          setEditingPostId(null);
+                        } else {
+                          setEditingPostId(post.id);
+                          setEditPostContent(post.content);
+                          setEditPostLikes(String(post.likesCount ?? 0));
+                          setEditPostVisibility(post.visibility);
+                          setConfirmDeleteId(null);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>{t.edit}</span>
+                    </button>
+
+                    {confirmDeleteId === post.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await deletePost(post.id);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{t.delete}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 cursor-pointer"
+                        >
+                          {t.cancel}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(post.id)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-red-300 hover:text-red-600 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{t.delete}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                <div className="shrink-0">
-                  {confirmDeleteId === post.id ? (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await deletePost(post.id);
-                          setConfirmDeleteId(null);
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{t.delete}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 cursor-pointer"
-                      >
-                        {t.cancel}
-                      </button>
+                {isEditingThis && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if ((!editPostContent.trim() && !post.imageUrl && !post.videoUrl) || savingPostEdit) {
+                        return;
+                      }
+                      setSavingPostEdit(true);
+                      try {
+                        const parsedLikes = Number(editPostLikes);
+                        await updatePost(post.id, {
+                          content: editPostContent,
+                          imageUrl: post.imageUrl,
+                          videoUrl: post.videoUrl || '',
+                          bgStyle: post.bgStyle || 'none',
+                          visibility: editPostVisibility,
+                          feeling: post.feeling,
+                          location: post.location,
+                          ...(Number.isFinite(parsedLikes) ? { likesCount: parsedLikes } : {}),
+                        });
+                        setEditingPostId(null);
+                        setActionNotice('Post updated.');
+                      } catch (err) {
+                        setActionNotice(
+                          err instanceof Error ? err.message : 'Unable to update post.'
+                        );
+                      } finally {
+                        setSavingPostEdit(false);
+                      }
+                    }}
+                    className="pl-9 space-y-2"
+                  >
+                    <textarea
+                      value={editPostContent}
+                      onChange={(e) => setEditPostContent(e.target.value)}
+                      rows={3}
+                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100000}
+                          value={editPostLikes}
+                          onChange={(e) => setEditPostLikes(e.target.value)}
+                          aria-label={t.likesCount}
+                          className="w-24 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-white tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditPostVisibility((v) => (v === 'public' ? 'private' : 'public'))
+                          }
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          {editPostVisibility === 'public' ? t.publicLabel : t.privateLabel}
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setEditingPostId(null)}
+                          className="px-2.5 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          {t.cancel}
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingPostEdit}
+                          className="px-3 py-1 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          {t.save}
+                        </button>
+                      </div>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(post.id)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-red-300 hover:text-red-600 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>{t.delete}</span>
-                    </button>
-                  )}
-                </div>
+                  </form>
+                )}
               </div>
               );
             })}

@@ -21,6 +21,7 @@ interface GroupsViewProps {
   posts: Post[];
   selectedGroupId: string | null;
   onSelectGroupId: (groupId: string | null) => void;
+  isAdmin?: boolean;
   language: LanguageCode;
   onOpenProfile: (uid: string) => void;
 }
@@ -32,6 +33,7 @@ export function GroupsView({
   posts,
   selectedGroupId,
   onSelectGroupId,
+  isAdmin = false,
   language,
   onOpenProfile,
 }: GroupsViewProps) {
@@ -197,6 +199,7 @@ export function GroupsView({
                   post={post}
                   profiles={profiles}
                   authorVerified={authorVerified}
+                  isAdmin={isAdmin}
                   currentUser={currentUser}
                   language={language}
                   onOpenProfile={onOpenProfile}

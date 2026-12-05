@@ -10,6 +10,7 @@ import {
   MessageCircle,
   Search,
   Shield,
+  Sparkles,
   Store,
   User as UserIcon,
   UserPlus,
@@ -34,6 +35,7 @@ import { StoriesReel } from './components/StoriesReel';
 import { ToolsHubView } from './components/ToolsHubView';
 import { TopNav } from './components/TopNav';
 import { isDarkHexColor } from './lib/assets';
+import { COMMUNITY_SEED_ENTRIES } from './lib/communitySeed';
 import {
   BackNavigationProvider,
   INITIAL_ROUTE,
@@ -46,11 +48,14 @@ import {
   createStory,
   deleteStory,
   ensureUserAccountDocs,
+  getCommunitySeedStatus,
   isAdminAccount,
   markAllNotificationsRead,
   markNotificationRead,
+  publishStarterCommunityPosts,
   removeFriendship,
   sendFriendRequest,
+  setProfileVerified,
   subscribeConversations,
   subscribeFeedPosts,
   subscribeFriendships,
@@ -80,11 +85,26 @@ import type {
   Story,
 } from './types';
 
+const VALID_LANGUAGES: LanguageCode[] = ['en', 'ha', 'yo', 'ig', 'hi', 'fr', 'es', 'pt'];
+const LANG_STORAGE_KEY = 'allinone_lang';
+
+function readInitialLanguage(): LanguageCode {
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved && VALID_LANGUAGES.includes(saved as LanguageCode)) {
+      return saved as LanguageCode;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'en';
+}
+
 function AllInOneApp() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [currentProfile, setCurrentProfile] = useState<PublicProfile | null>(null);
-  const [language, setLanguage] = useState<LanguageCode>('ha');
+  const [language, setLanguage] = useState<LanguageCode>(readInitialLanguage);
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -110,6 +130,9 @@ function AllInOneApp() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [feedFilter, setFeedFilter] = useState<'all' | 'photos' | 'mine'>('all');
+  const [composerOpenSignal, setComposerOpenSignal] = useState(0);
+  const [seedDone, setSeedDone] = useState<boolean>(true);
+  const [seedingFeed, setSeedingFeed] = useState(false);
 
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const isFirstAuthCheckRef = useRef(true);
@@ -161,7 +184,12 @@ function AllInOneApp() {
       try {
         const { profile, priv } = await ensureUserAccountDocs(user, language);
         setCurrentProfile(profile);
-        setLanguage(priv.language);
+        setLanguage(priv.language || 'en');
+        try {
+          localStorage.setItem(LANG_STORAGE_KEY, priv.language || 'en');
+        } catch {
+          // Ignore
+        }
       } catch (err) {
         setAuthError(err instanceof Error ? err.message : 'Unable to load profile.');
       } finally {
@@ -206,6 +234,20 @@ function AllInOneApp() {
     };
   }, [authReady, firebaseUser, currentProfile?.uid]);
 
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !isAdminAccount(firebaseUser)) {
+      setSeedDone(true);
+      return;
+    }
+    let active = true;
+    getCommunitySeedStatus().then((done) => {
+      if (active) setSeedDone(done);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authReady, firebaseUser]);
+
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
     setAuthError(null);
@@ -227,6 +269,11 @@ function AllInOneApp() {
 
   const handleLanguageChange = async (nextLang: LanguageCode) => {
     setLanguage(nextLang);
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, nextLang);
+    } catch {
+      // Ignore
+    }
     if (firebaseUser) {
       await updateUserLanguage(firebaseUser.uid, nextLang);
     }
@@ -329,10 +376,7 @@ function AllInOneApp() {
 
   const handleOpenComposer = () => {
     navigate(INITIAL_ROUTE);
-    setTimeout(() => {
-      composerRef.current?.focus();
-      composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 60);
+    setComposerOpenSignal((n) => n + 1);
   };
 
   const pendingIncoming = useMemo(() => {
@@ -360,7 +404,14 @@ function AllInOneApp() {
 
   const otherMembers = useMemo(() => {
     if (!currentProfile) return [];
-    return profiles.filter((p) => p.uid !== currentProfile.uid);
+    return profiles
+      .filter((p) => p.uid !== currentProfile.uid)
+      .sort((a, b) => {
+        const aSeed = a.uid.startsWith('seed_author_') ? 1 : 0;
+        const bSeed = b.uid.startsWith('seed_author_') ? 1 : 0;
+        if (aSeed !== bSeed) return aSeed - bSeed;
+        return a.displayName.localeCompare(b.displayName);
+      });
   }, [profiles, currentProfile]);
 
   const relationSet = useMemo(() => {
@@ -476,7 +527,7 @@ function AllInOneApp() {
         onSignOut={handleSignOut}
       />
 
-      <main className="max-w-[1360px] mx-auto px-3 sm:px-6 pt-4 sm:py-6 pb-24 md:pb-8">
+      <main className="max-w-[1360px] mx-auto px-3 sm:px-6 pt-4 sm:py-6 pb-24 lg:pb-8">
         {activeTab === 'feed' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left Sidebar */}
@@ -738,6 +789,44 @@ function AllInOneApp() {
                 </div>
               </div>
 
+              {isAdmin && !seedDone && posts.filter((p) => p.id.startsWith('seed_post_')).length < COMMUNITY_SEED_ENTRIES.length && (
+                <div className="bg-gradient-to-r from-[#0866FF]/10 via-[#1877F2]/5 to-white dark:from-[#0866FF]/20 dark:via-[#181F29] dark:to-[#181F29] border border-[#0866FF]/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="font-display font-bold text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-[#0866FF] shrink-0" />
+                      <span>Publish {COMMUNITY_SEED_ENTRIES.length} Community &amp; Hausa News Posts</span>
+                    </p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Publish realistic posts from diverse authors including NELFUND Hausa &amp; Nigerian Politics updates with photos, 1K–2K likes, and comments.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={seedingFeed}
+                    onClick={async () => {
+                      setSeedingFeed(true);
+                      try {
+                        await publishStarterCommunityPosts(currentProfile.uid);
+                        setSeedDone(true);
+                      } finally {
+                        setSeedingFeed(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-lg bg-[#0866FF] hover:bg-[#166FE5] text-white text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60"
+                  >
+                    {seedingFeed ? 'Publishing Posts...' : `Publish Posts (${COMMUNITY_SEED_ENTRIES.length})`}
+                  </button>
+                </div>
+              )}
+
+              <PostComposer
+                profile={currentProfile}
+                language={language}
+                onSubmitPost={(payload) => createPost(currentProfile, payload)}
+                inputRef={composerRef}
+                openSignal={composerOpenSignal}
+              />
+
               <StoriesReel
                 stories={stories}
                 currentUser={currentProfile}
@@ -745,13 +834,6 @@ function AllInOneApp() {
                 language={language}
                 onCreateStory={(payload) => createStory(currentProfile, payload)}
                 onDeleteStory={deleteStory}
-              />
-
-              <PostComposer
-                profile={currentProfile}
-                language={language}
-                onSubmitPost={(payload) => createPost(currentProfile, payload)}
-                inputRef={composerRef}
               />
 
               {!feedLoaded ? (
@@ -785,7 +867,7 @@ function AllInOneApp() {
                     onClick={() => {
                       setSearchQuery('');
                       setFeedFilter('all');
-                      composerRef.current?.focus();
+                      setComposerOpenSignal((n) => n + 1);
                     }}
                     className="px-4 py-2 rounded-lg bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] cursor-pointer"
                   >
@@ -800,6 +882,7 @@ function AllInOneApp() {
                       post={post}
                       profiles={profiles}
                       authorVerified={Boolean(profileMap.get(post.authorId)?.isVerified)}
+                      isAdmin={isAdmin}
                       currentUser={currentProfile}
                       language={language}
                       onOpenProfile={handleOpenProfile}
@@ -929,9 +1012,7 @@ function AllInOneApp() {
                 </h2>
                 {otherMembers.length === 0 ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    {language === 'ha'
-                      ? 'Da zarar abokai sun shiga All In One, za ka iya tattaunawa da su kai tsaye anan.'
-                      : 'As community members join All In One, you can message them directly here.'}
+                    {t.contactsEmptyHint}
                   </p>
                 ) : (
                   <div className="space-y-1">
@@ -1052,6 +1133,7 @@ function AllInOneApp() {
             posts={posts}
             selectedPageId={selectedPageId}
             onSelectPageId={handleSelectPageId}
+            isAdmin={isAdmin}
             language={language}
             onOpenProfile={handleOpenProfile}
           />
@@ -1065,6 +1147,7 @@ function AllInOneApp() {
             posts={posts}
             selectedGroupId={selectedGroupId}
             onSelectGroupId={handleSelectGroupId}
+            isAdmin={isAdmin}
             language={language}
             onOpenProfile={handleOpenProfile}
           />
@@ -1091,9 +1174,11 @@ function AllInOneApp() {
             friendships={friendships}
             language={language}
             canChangePassword={canChangePassword}
+            isAdmin={isAdmin}
             canGoBack={canGoBack}
             onBack={() => goBack(INITIAL_ROUTE)}
-            onUpdateProfile={(updates) => updatePublicProfile(currentProfile.uid, updates)}
+            onUpdateProfile={(updates) => updatePublicProfile(viewedProfile.uid, updates)}
+            onToggleVerify={(uid, nextVerified) => setProfileVerified(uid, nextVerified)}
             onSendFriendRequest={(targetUid) =>
               sendFriendRequest(currentProfile, targetUid)
             }

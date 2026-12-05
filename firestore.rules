@@ -49,7 +49,7 @@ service cloud.firestore {
     function isSafeImageRef(val, maxLen) {
       return val is string && val.size() <= maxLen
         && (val == ''
-          || val.matches('^(/src/assets/|https://|http://|data:image/(jpeg|jpg|png|webp);base64,).*'));
+          || val.matches('^(/src/assets/|/assets/aistudio/|https://|http://|data:image/(jpeg|jpg|png|webp);base64,).*'));
     }
 
     function isSafeVideoRef(val, maxLen) {
@@ -108,7 +108,7 @@ service cloud.firestore {
         && data.email is string && data.email.size() <= 254
         && data.phoneNumber is string && data.phoneNumber.size() <= 30
         && data.dateOfBirth is string && data.dateOfBirth.size() <= 20
-        && data.language in ['ha', 'en']
+        && data.language in ['en', 'ha', 'yo', 'ig', 'hi', 'fr', 'es', 'pt']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -145,7 +145,7 @@ service cloud.firestore {
         && isSafeImageRef(data.imageUrl, 160000)
         && isSafeVideoRef(data.videoUrl, 500000)
         && (data.content.size() >= 1 || data.imageUrl.size() > 0 || data.videoUrl.size() > 0)
-        && data.bgStyle in ['none', 'blue', 'emerald', 'purple', 'amber', 'dark']
+        && data.bgStyle in ['none', 'blue', 'emerald', 'purple', 'rose', 'amber', 'dark']
         && data.visibility in ['public', 'private']
         && data.contextType in ['feed', 'page', 'group']
         && data.contextId is string && data.contextId.size() <= 128
@@ -232,7 +232,7 @@ service cloud.firestore {
         && data.content is string && data.content.size() <= 2000
         && isSafeImageRef(data.imageUrl, 160000)
         && (!('videoUrl' in data) || isSafeVideoRef(data.videoUrl, 500000))
-        && (!('bgStyle' in data) || data.bgStyle in ['none', 'blue', 'emerald', 'purple', 'amber', 'dark'])
+        && (!('bgStyle' in data) || data.bgStyle in ['none', 'blue', 'emerald', 'purple', 'rose', 'amber', 'dark'])
         && (data.content.size() >= 1 || data.imageUrl.size() > 0 || ('videoUrl' in data && data.videoUrl.size() > 0))
         && data.visibility in ['public', 'private']
         && data.feeling is string && data.feeling.size() <= 60
@@ -278,8 +278,9 @@ service cloud.firestore {
         && isValidShortId(data.authorId)
         && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
         && isSafeImageRef(data.authorAvatar, 32000)
-        && data.mediaUrl is string && data.mediaUrl.size() <= 500
-        && data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 160
+        && (isSafeImageRef(data.mediaUrl, 160000) || isSafeVideoRef(data.mediaUrl, 500000))
+        && data.caption is string && data.caption.size() <= 160
+        && (data.caption.size() >= 1 || data.mediaUrl.size() > 0)
         && data.bgStyle in ['slate', 'cobalt', 'emerald', 'amber', 'photo']
         && data.visibility == 'public'
         && data.createdAt is timestamp;
@@ -455,6 +456,15 @@ service cloud.firestore {
         && data.visibility in ['public', 'private'];
     }
 
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['id', 'seededPostsCount', 'seededBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'seededPostsCount', 'seededBy', 'updatedAt'])
+        && isValidShortId(data.id)
+        && data.seededPostsCount is int && data.seededPostsCount >= 0 && data.seededPostsCount <= 100
+        && isValidShortId(data.seededBy)
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Admins registry
@@ -474,9 +484,9 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidShortId(userId)
         && (isOwner(userId) || isAdmin() || (resource != null && existing().isPublic == true));
       allow list: if isSignedIn() && (resource.data.isPublic == true || isBootstrappedAdmin());
-      allow create: if isSignedIn() && isValidShortId(userId) && isOwner(userId)
+      allow create: if isSignedIn() && isValidShortId(userId) && (isOwner(userId) || isAdmin())
         && isValidPublicProfile(incoming())
-        && (!('isVerified' in incoming()) || incoming().isVerified == false)
+        && (isAdmin() || !('isVerified' in incoming()) || incoming().isVerified == false)
         && incoming().uid == userId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -495,7 +505,7 @@ service cloud.firestore {
           || (isAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly(['isVerified', 'updatedAt']))
         );
-      allow delete: if false;
+      allow delete: if isAdmin() && isValidShortId(userId) && userId.matches('^seed_.*$');
     }
 
     // Isolated Private User Data (PII) — owner or verified admin only
@@ -524,10 +534,12 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidShortId(postId)
         && isValidPost(incoming())
         && incoming().id == postId
-        && incoming().authorId == request.auth.uid
-        && incoming().likesCount == 0
-        && incoming().commentsCount == 0
-        && incoming().sharesCount == 0
+        && (incoming().authorId == request.auth.uid || isAdmin())
+        && (isAdmin()
+          || (incoming().likesCount == 0 && incoming().commentsCount == 0 && incoming().sharesCount == 0))
+        && incoming().likesCount <= 100000
+        && incoming().commentsCount <= 10000
+        && incoming().sharesCount <= 100000
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidShortId(postId)
@@ -536,7 +548,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && isValidPostEditPayload(incoming()))
+          (isAdmin()
+            && isValidPost(incoming())
+            && isValidPostEditPayload(incoming())
+            && incoming().likesCount <= 100000
+            && incoming().commentsCount <= 10000
+            && incoming().sharesCount <= 100000)
           // Action 1: Author edits post details
           || (existing().authorId == request.auth.uid
             && isValidPostEditPayload(incoming())
@@ -594,10 +611,11 @@ service cloud.firestore {
           && isValidComment(incoming())
           && incoming().id == commentId
           && incoming().postId == postId
-          && incoming().authorId == request.auth.uid
+          && (incoming().authorId == request.auth.uid || isAdmin())
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/posts/$(postId));
+          && (exists(/databases/$(database)/documents/posts/$(postId))
+            || existsAfter(/databases/$(database)/documents/posts/$(postId)));
         allow update: if isSignedIn() && isValidShortId(postId) && isValidShortId(commentId)
           && isValidComment(incoming())
           && (existing().authorId == request.auth.uid || isAdmin())
@@ -964,6 +982,18 @@ service cloud.firestore {
         ]);
       allow delete: if isSignedIn() && isValidShortId(itemId)
         && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // Admin App Config & Seed Sentinels
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && isValidShortId(configId) && isAdmin();
+      allow list: if false;
+      allow create, update: if isSignedIn() && isValidShortId(configId) && isAdmin()
+        && isValidAppConfig(incoming())
+        && incoming().id == configId
+        && incoming().seededBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidShortId(configId) && isAdmin();
     }
   }
 }

@@ -1,9 +1,9 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type LanguageCode = 'ha' | 'en';
+export type LanguageCode = 'en' | 'ha' | 'yo' | 'ig' | 'hi' | 'fr' | 'es' | 'pt';
 export type PostVisibility = 'public' | 'private';
 export type PostContextType = 'feed' | 'page' | 'group';
-export type PostBgStyle = 'none' | 'blue' | 'emerald' | 'purple' | 'amber' | 'dark';
+export type PostBgStyle = 'none' | 'purple' | 'rose' | 'dark' | 'blue' | 'amber' | 'emerald';
 export type StoryBgStyle = 'slate' | 'cobalt' | 'emerald' | 'amber' | 'photo';
 export type FriendshipStatus = 'pending' | 'accepted';
 export type NotificationType = 'like' | 'comment' | 'friend_request' | 'friend_accept';
