@@ -119,7 +119,7 @@ export function ProfileView({
 
   const isOwnProfile = viewedProfile.uid === currentUser.uid;
   const userPosts = posts.filter((p) => p.authorId === viewedProfile.uid);
-  const userPhotos = userPosts.filter((p) => Boolean(p.imageUrl));
+  const userPhotos = userPosts.filter((p) => Boolean(p.imageUrl) && !p.videoUrl);
 
   const profileMap = new Map(profiles.map((p) => [p.uid, p]));
   const acceptedFriends = friendships

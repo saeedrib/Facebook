@@ -21,7 +21,10 @@ import {
 import { useBackNavigation } from '../lib/BackNavigationContext';
 import { uploadChunkedVideoFile } from '../lib/firestoreService';
 import { TRANSLATIONS } from '../lib/i18n';
-import { compressImageFileToDataUrl } from '../lib/imageUpload';
+import {
+  compressImageFileToDataUrl,
+  extractVideoThumbnailDataUrl,
+} from '../lib/imageUpload';
 import {
   SCHEMA_LIMITS,
   type LanguageCode,
@@ -72,6 +75,7 @@ export function PostComposer({
   const [videoUrl, setVideoUrl] = useState('');
   const [selectedVideoFile, setSelectedVideoFile] = useState<File | null>(null);
   const [localVideoPreviewUrl, setLocalVideoPreviewUrl] = useState('');
+  const [videoThumbnailUrl, setVideoThumbnailUrl] = useState('');
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [bgStyle, setBgStyle] = useState<PostBgStyle>('none');
   const [showBgSwatches, setShowBgSwatches] = useState(true);
@@ -158,6 +162,7 @@ export function PostComposer({
     }
     setSelectedVideoFile(null);
     setLocalVideoPreviewUrl('');
+    setVideoThumbnailUrl('');
     setVideoUrl('');
     setUploadProgress(null);
   };
@@ -180,8 +185,12 @@ export function PostComposer({
       setImageUrl('');
       setSelectedVideoFile(file);
       setLocalVideoPreviewUrl(URL.createObjectURL(file));
+      setVideoThumbnailUrl('');
       setVideoUrl('');
       setBgStyle('none');
+      void extractVideoThumbnailDataUrl(file).then((thumb) => {
+        if (thumb) setVideoThumbnailUrl(thumb);
+      });
       return;
     }
 
@@ -224,9 +233,14 @@ export function PostComposer({
         );
       }
 
+      let thumbForVideo = videoThumbnailUrl;
+      if (selectedVideoFile && !thumbForVideo) {
+        thumbForVideo = await extractVideoThumbnailDataUrl(selectedVideoFile).catch(() => '');
+      }
+
       await onSubmitPost({
         content: content.trim(),
-        imageUrl: pollOpen ? '' : imageUrl.trim(),
+        imageUrl: pollOpen ? '' : (imageUrl.trim() || thumbForVideo),
         videoUrl: pollOpen ? '' : finalVideoUrl,
         bgStyle: !hasMedia && !pollOpen ? bgStyle : 'none',
         visibility,

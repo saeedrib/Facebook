@@ -76,3 +76,93 @@ export async function compressImageFileToDataUrl(
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+export async function extractVideoThumbnailDataUrl(
+  file: File,
+  maxDimension: number = 520,
+  maxLength: number = 38000
+): Promise<string> {
+  if (!file.type.startsWith('video/')) return '';
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+
+  try {
+    const captured = await new Promise<string>((resolve) => {
+      let settled = false;
+      const finish = (val: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      };
+
+      const timer = setTimeout(() => finish(''), 2500);
+
+      video.onerror = () => finish('');
+      video.onloadeddata = () => {
+        try {
+          const targetTime =
+            Number.isFinite(video.duration) && video.duration > 0.3
+              ? Math.min(0.25, video.duration / 4)
+              : 0;
+          if (targetTime > 0 && video.currentTime < 0.05) {
+            video.currentTime = targetTime;
+            return;
+          }
+          drawFrame();
+        } catch {
+          finish('');
+        }
+      };
+
+      video.onseeked = () => {
+        drawFrame();
+      };
+
+      const drawFrame = () => {
+        try {
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+          if (!vw || !vh) {
+            finish('');
+            return;
+          }
+          const ratio = Math.min(maxDimension / vw, maxDimension / vh, 1);
+          const w = Math.max(48, Math.round(vw * ratio));
+          const h = Math.max(48, Math.round(vh * ratio));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            finish('');
+            return;
+          }
+          ctx.drawImage(video, 0, 0, w, h);
+          for (const quality of [0.76, 0.62, 0.48, 0.34]) {
+            const url = canvas.toDataURL('image/jpeg', quality);
+            if (url.length <= maxLength) {
+              finish(url);
+              return;
+            }
+          }
+          finish('');
+        } catch {
+          finish('');
+        }
+      };
+
+      video.src = objectUrl;
+      video.load();
+    });
+    return captured;
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+

@@ -134,7 +134,7 @@ function useAutoPauseVideo(
   }, [videoRef, playerId, enabled]);
 }
 
-function DirectVideoPlayer({ src }: { src: string }) {
+function DirectVideoPlayer({ src, posterUrl }: { src: string; posterUrl?: string }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const playerId = useId();
   useAutoPauseVideo(videoRef, playerId, Boolean(src));
@@ -143,6 +143,7 @@ function DirectVideoPlayer({ src }: { src: string }) {
     <video
       ref={videoRef}
       src={src}
+      poster={posterUrl || undefined}
       controls
       playsInline
       preload="metadata"
@@ -244,28 +245,31 @@ function IframeVideoPlayer({
 function ChunkedVideoPlayer({
   uploadId,
   loadingLabel,
-  tapToLoadLabel,
+  posterUrl,
+  nearViewport,
 }: {
   uploadId: string;
   loadingLabel: string;
-  tapToLoadLabel: string;
+  posterUrl?: string;
+  nearViewport: boolean;
 }) {
-  const [requested, setRequested] = useState(false);
   const [blobUrl, setBlobUrl] = useState<string>('');
   const [failed, setFailed] = useState(false);
+  const [userInitiatedPlay, setUserInitiatedPlay] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const playerId = useId();
 
   useAutoPauseVideo(videoRef, playerId, Boolean(blobUrl));
 
   useEffect(() => {
-    setRequested(false);
     setBlobUrl('');
     setFailed(false);
+    setUserInitiatedPlay(false);
   }, [uploadId]);
 
   useEffect(() => {
-    if (!requested || blobUrl) return;
+    if (!nearViewport && !userInitiatedPlay) return;
+    if (blobUrl) return;
     let cancelled = false;
     setFailed(false);
     loadChunkedVideoBlobUrl(uploadId)
@@ -278,7 +282,7 @@ function ChunkedVideoPlayer({
     return () => {
       cancelled = true;
     };
-  }, [uploadId, requested, blobUrl]);
+  }, [uploadId, nearViewport, userInitiatedPlay, blobUrl]);
 
   if (failed) {
     return (
@@ -289,24 +293,28 @@ function ChunkedVideoPlayer({
     );
   }
 
-  if (!requested) {
-    return (
-      <button
-        type="button"
-        onClick={() => setRequested(true)}
-        className="aspect-video w-full bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-white flex flex-col items-center justify-center gap-3 cursor-pointer group"
-      >
-        <span className="w-14 h-14 rounded-full bg-[#1877F2] group-hover:bg-[#166FE5] group-hover:scale-105 transition-all flex items-center justify-center shadow-lg">
-          <Play className="w-6 h-6 fill-white text-white ml-0.5" />
-        </span>
-        <span className="text-xs sm:text-sm font-semibold text-slate-200 px-4">
-          {tapToLoadLabel}
-        </span>
-      </button>
-    );
-  }
-
   if (!blobUrl) {
+    if (posterUrl) {
+      return (
+        <button
+          type="button"
+          onClick={() => setUserInitiatedPlay(true)}
+          className="relative block w-full max-h-[480px] bg-black overflow-hidden cursor-pointer group"
+        >
+          <img
+            src={posterUrl}
+            alt="Video preview"
+            className="w-full max-h-[480px] object-contain mx-auto"
+          />
+          <span className="absolute inset-0 flex items-center justify-center bg-black/15 group-hover:bg-black/25 transition-colors">
+            <span className="w-14 h-14 rounded-full bg-black/65 text-white flex items-center justify-center shadow-lg">
+              <Play className="w-6 h-6 fill-white text-white ml-0.5" />
+            </span>
+          </span>
+        </button>
+      );
+    }
+
     return (
       <div className="aspect-video w-full bg-slate-950 text-slate-300 flex flex-col items-center justify-center gap-2 text-xs font-medium">
         <Film className="w-6 h-6 text-[#1877F2] animate-pulse" />
@@ -319,10 +327,11 @@ function ChunkedVideoPlayer({
     <video
       ref={videoRef}
       src={blobUrl}
+      poster={posterUrl || undefined}
       controls
-      autoPlay
+      autoPlay={userInitiatedPlay}
       playsInline
-      preload="metadata"
+      preload="auto"
       onPlay={() => {
         window.dispatchEvent(new CustomEvent(VIDEO_PLAY_EVENT, { detail: playerId }));
       }}
@@ -837,7 +846,7 @@ export function PostCard({
             className="hidden"
           />
 
-          {editImageUrl && (
+          {editImageUrl && !post.videoUrl && (
             <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900">
               <SafeImage
                 src={editImageUrl}
@@ -883,21 +892,23 @@ export function PostCard({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => editPhotoInputRef.current?.click()}
-                disabled={uploadingEditPhoto}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-              >
-                <ImagePlus className="w-3.5 h-3.5 text-emerald-600" />
-                <span>
-                  {uploadingEditPhoto
-                    ? t.photoProcessing
-                    : editImageUrl
-                      ? t.changePhoto
-                      : t.uploadFromDevice}
-                </span>
-              </button>
+              {!post.videoUrl && (
+                <button
+                  type="button"
+                  onClick={() => editPhotoInputRef.current?.click()}
+                  disabled={uploadingEditPhoto}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <ImagePlus className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>
+                    {uploadingEditPhoto
+                      ? t.photoProcessing
+                      : editImageUrl
+                        ? t.changePhoto
+                        : t.uploadFromDevice}
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -961,7 +972,7 @@ export function PostCard({
       )}
 
       {/* Photo (Tap to View & Save) */}
-      {post.imageUrl && (
+      {post.imageUrl && !videoInfo && (
         <button
           type="button"
           onClick={openImageViewer}
@@ -996,10 +1007,11 @@ export function PostCard({
             <ChunkedVideoPlayer
               uploadId={videoInfo.uploadId}
               loadingLabel={t.loadingVideo}
-              tapToLoadLabel={t.tapToLoadVideo}
+              posterUrl={post.imageUrl}
+              nearViewport={nearViewport}
             />
           ) : (
-            <DirectVideoPlayer src={videoInfo.src} />
+            <DirectVideoPlayer src={videoInfo.src} posterUrl={post.imageUrl} />
           )}
         </div>
       )}
