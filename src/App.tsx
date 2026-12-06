@@ -22,6 +22,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { AuthLanding } from './components/AuthLanding';
+import { DownloadPage } from './components/DownloadPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Avatar, VerifiedBadge } from './components/MediaPrimitives';
 import { PostCard } from './components/PostCard';
@@ -119,15 +120,6 @@ const VALID_LANGUAGES: LanguageCode[] = ['en', 'ha', 'yo', 'ig', 'hi', 'fr', 'es
 const LANG_STORAGE_KEY = 'allinone_lang';
 const PROFILE_CACHE_PREFIX = 'allinone_profile_cache_v1_';
 
-function hasSavedLanguage(): boolean {
-  try {
-    const saved = localStorage.getItem(LANG_STORAGE_KEY);
-    return Boolean(saved && VALID_LANGUAGES.includes(saved as LanguageCode));
-  } catch {
-    return false;
-  }
-}
-
 function readInitialLanguage(): LanguageCode {
   try {
     const saved = localStorage.getItem(LANG_STORAGE_KEY);
@@ -167,12 +159,20 @@ function writeCachedProfile(profile: PublicProfile): void {
   }
 }
 
+function isDownloadRouteUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase();
+  if (path === '/download' || path === '/download.html') return true;
+  return new URLSearchParams(window.location.search).get('download') === '1';
+}
+
 function AllInOneApp() {
+  const [showDownloadPage, setShowDownloadPage] = useState<boolean>(isDownloadRouteUrl);
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [currentProfile, setCurrentProfile] = useState<PublicProfile | null>(null);
   const [language, setLanguage] = useState<LanguageCode>(readInitialLanguage);
-  const [needsLanguageChoice, setNeedsLanguageChoice] = useState<boolean>(() => !hasSavedLanguage());
+  const [needsLanguageChoice, setNeedsLanguageChoice] = useState<boolean>(false);
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -623,6 +623,19 @@ function AllInOneApp() {
   const suggestedPeople = useMemo(() => {
     return otherMembers.filter((p) => !relationSet.has(p.uid)).slice(0, 4);
   }, [otherMembers, relationSet]);
+
+  if (showDownloadPage) {
+    return (
+      <DownloadPage
+        onOpenWebApp={() => {
+          setShowDownloadPage(false);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', '/');
+          }
+        }}
+      />
+    );
+  }
 
   if (!authReady) {
     return (

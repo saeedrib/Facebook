@@ -10,9 +10,61 @@ export const GENERATED_ASSETS = {
   adamawaCivicHills: '/src/assets/images/adamawa_civic_hills_1796472687075.jpg',
   nelfundGuide: '/src/assets/images/nelfund_application_guide_1796472688258.jpg',
   appPoster: '/src/assets/images/allinone_app_poster_1796560671754.jpg',
+  techCoverBanner: '/src/assets/images/tech_cover_banner_1796573466103.jpg',
+  whatsappStatusTech: '/src/assets/images/whatsapp_status_tech_1796573466077.jpg',
+  whatsappSquareTech: '/src/assets/images/whatsapp_square_tech_1796573465574.jpg',
 } as const;
 
+export interface PromoMediaAsset {
+  id: 'cover' | 'status' | 'square' | 'poster';
+  src: string;
+  filename: string;
+  aspectRatio: string;
+  aspectClass: string;
+  dimensionsHint: string;
+}
+
+export const PROMO_MEDIA_KIT: PromoMediaAsset[] = [
+  {
+    id: 'cover',
+    src: GENERATED_ASSETS.techCoverBanner,
+    filename: 'all-in-one-tech-cover.jpg',
+    aspectRatio: '16:9',
+    aspectClass: 'aspect-video max-w-md w-full',
+    dimensionsHint: '16:9 Widescreen · Cover Photo & WhatsApp Channel',
+  },
+  {
+    id: 'status',
+    src: GENERATED_ASSETS.whatsappStatusTech,
+    filename: 'all-in-one-whatsapp-status.jpg',
+    aspectRatio: '9:16',
+    aspectClass: 'aspect-[9/16] max-w-[230px] w-full',
+    dimensionsHint: '9:16 Vertical · WhatsApp Status & Reels',
+  },
+  {
+    id: 'square',
+    src: GENERATED_ASSETS.whatsappSquareTech,
+    filename: 'all-in-one-whatsapp-post.jpg',
+    aspectRatio: '1:1',
+    aspectClass: 'aspect-square max-w-[300px] w-full',
+    dimensionsHint: '1:1 Square · WhatsApp Chats & Groups',
+  },
+  {
+    id: 'poster',
+    src: GENERATED_ASSETS.appPoster,
+    filename: 'all-in-one-features-poster.jpg',
+    aspectRatio: '3:4',
+    aspectClass: 'aspect-[3/4] max-w-[260px] w-full',
+    dimensionsHint: '3:4 Portrait · Full Features Poster',
+  },
+];
+
 export const GALLERY_PRESETS = [
+  {
+    id: 'tech-cover-banner',
+    label: 'All In One Tech Cover',
+    url: GENERATED_ASSETS.techCoverBanner,
+  },
   {
     id: 'city-sunset',
     label: 'City Boulevard Sunset',

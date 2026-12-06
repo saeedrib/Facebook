@@ -46,7 +46,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/assets/aistudio/**'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/__/],
+          navigateFallbackDenylist: [/^\/__/, /^\/download/],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/aistudio\/.*/i,

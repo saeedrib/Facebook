@@ -410,6 +410,19 @@ export interface TranslationBundle {
   downloadPosterBtn: string;
   sharePosterBtn: string;
   posterDownloadedMsg: string;
+  promoKitTitle: string;
+  promoKitSubtitle: string;
+  promoFormatCover: string;
+  promoFormatStatus: string;
+  promoFormatSquare: string;
+  promoFormatPoster: string;
+  promoCaptionTitle: string;
+  promoCaptionHausa: string;
+  promoCaptionEnglish: string;
+  copyCaptionBtn: string;
+  captionCopiedMsg: string;
+  shareWhatsAppBtn: string;
+  downloadAppBtn: string;
 }
 
 const en: TranslationBundle = {
@@ -805,6 +818,19 @@ const en: TranslationBundle = {
   downloadPosterBtn: 'Download Poster',
   sharePosterBtn: 'Share',
   posterDownloadedMsg: 'Saved!',
+  promoKitTitle: 'Promo & WhatsApp Media Kit',
+  promoKitSubtitle: 'Download high-tech cover photos and WhatsApp ads, then copy or share directly with your app link.',
+  promoFormatCover: 'Tech Cover (16:9)',
+  promoFormatStatus: 'WhatsApp Status (9:16)',
+  promoFormatSquare: 'WhatsApp Post (1:1)',
+  promoFormatPoster: 'Features Poster (3:4)',
+  promoCaptionTitle: 'Ready WhatsApp Ad Caption',
+  promoCaptionHausa: 'Hausa',
+  promoCaptionEnglish: 'English',
+  copyCaptionBtn: 'Copy Caption',
+  captionCopiedMsg: 'Caption Copied!',
+  shareWhatsAppBtn: 'WhatsApp',
+  downloadAppBtn: 'Download App',
 };
 
 const ha: TranslationBundle = {
@@ -1200,6 +1226,19 @@ const ha: TranslationBundle = {
   downloadPosterBtn: 'Sauke Poster',
   sharePosterBtn: 'Raba',
   posterDownloadedMsg: 'An sauke!',
+  promoKitTitle: 'Tallan App & Hotunan WhatsApp',
+  promoKitSubtitle: 'Sauke sabon Tech Cover Photo da hotunan tallan WhatsApp, ka kwafi rubutun talla ko ka raba kai tsaye.',
+  promoFormatCover: 'Tech Cover (16:9)',
+  promoFormatStatus: 'WhatsApp Status (9:16)',
+  promoFormatSquare: 'WhatsApp Post (1:1)',
+  promoFormatPoster: 'Poster (3:4)',
+  promoCaptionTitle: 'Rubutun Tallan WhatsApp (A Shirye)',
+  promoCaptionHausa: 'Hausa',
+  promoCaptionEnglish: 'English',
+  copyCaptionBtn: 'Kwafi Rubutu',
+  captionCopiedMsg: 'An kwafa!',
+  shareWhatsAppBtn: 'WhatsApp',
+  downloadAppBtn: 'Download App',
 };
 
 const yo: TranslationBundle = {

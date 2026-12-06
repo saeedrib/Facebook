@@ -5,13 +5,23 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-export const SHARED_APP_URL =
-  'https://ais-pre-bthfgfpmbx3xamye452xya-481771838992.europe-west2.run.app';
+export const SHARED_APP_URL = 'https://facebook-virid-eight.vercel.app';
+export const APK_DOWNLOAD_URL =
+  'https://drive.usercontent.google.com/download?id=1kGJmcMAN5pw2icRJZKuRwrHjes1TUNxn&export=download&confirm=t';
+
+export function getDownloadPageUrl(): string {
+  return `${SHARED_APP_URL}/download.html`;
+}
 
 export function getShareableAppUrl(): string {
   if (typeof window === 'undefined') return SHARED_APP_URL;
   const host = window.location.hostname;
-  if (host.includes('-dev-') || host === 'localhost' || host === '127.0.0.1') {
+  if (
+    host.includes('-dev-') ||
+    host.includes('-pre-') ||
+    host === 'localhost' ||
+    host === '127.0.0.1'
+  ) {
     return SHARED_APP_URL;
   }
   return window.location.origin;
