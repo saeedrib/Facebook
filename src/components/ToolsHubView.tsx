@@ -55,6 +55,13 @@ export function ToolsHubView({
       accent: 'text-[#1877F2] bg-[#1877F2]/10',
     },
     {
+      id: 'groups',
+      label: t.navGroups,
+      icon: Layers,
+      accent: 'text-violet-600 dark:text-violet-400 bg-violet-500/12',
+      count: counts.groups,
+    },
+    {
       id: 'monetize',
       label: t.navMonetize,
       icon: BadgeDollarSign,
@@ -87,13 +94,6 @@ export function ToolsHubView({
       icon: CalendarDays,
       accent: 'text-rose-600 dark:text-rose-400 bg-rose-500/10',
       count: counts.events,
-    },
-    {
-      id: 'groups',
-      label: t.navGroups,
-      icon: Layers,
-      accent: 'text-sky-600 dark:text-sky-400 bg-sky-500/10',
-      count: counts.groups,
     },
     {
       id: 'pages',

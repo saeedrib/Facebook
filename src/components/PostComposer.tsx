@@ -10,6 +10,7 @@ import {
   MapPin,
   Plus,
   Smile,
+  Video,
   X,
 } from 'lucide-react';
 import {
@@ -46,6 +47,8 @@ interface PostComposerProps {
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
   openSignal?: number;
   onOpenSignalConsumed?: () => void;
+  openVideoSignal?: number;
+  onOpenVideoSignalConsumed?: () => void;
 }
 
 export function PostComposer({
@@ -55,6 +58,8 @@ export function PostComposer({
   inputRef,
   openSignal = 0,
   onOpenSignalConsumed,
+  openVideoSignal = 0,
+  onOpenVideoSignalConsumed,
 }: PostComposerProps) {
   const t = TRANSLATIONS[language];
   const { pushOverlay, dismissOverlay } = useBackNavigation();
@@ -75,6 +80,7 @@ export function PostComposer({
   const [pollChoices, setPollChoices] = useState<string[]>(['', '']);
   const [showFeelingPicker, setShowFeelingPicker] = useState(false);
   const [showLocationInput, setShowLocationInput] = useState(false);
+  const [showVideoLinkInput, setShowVideoLinkInput] = useState(false);
   const [feeling, setFeeling] = useState('');
   const [location, setLocation] = useState('');
   const [visibility, setVisibility] = useState<PostVisibility>('public');
@@ -118,6 +124,16 @@ export function PostComposer({
       onOpenSignalConsumed?.();
     }
   }, [openSignal]);
+
+  useEffect(() => {
+    if (openVideoSignal > 0) {
+      setShowVideoLinkInput(true);
+      setPollOpen(false);
+      setBgStyle('none');
+      openModal(false);
+      onOpenVideoSignalConsumed?.();
+    }
+  }, [openVideoSignal]);
 
   const validPollChoices = pollChoices.map((c) => c.trim()).filter(Boolean);
   const hasMedia = Boolean(imageUrl.trim() || videoUrl.trim() || selectedVideoFile);
@@ -173,9 +189,9 @@ export function PostComposer({
       setProcessingMedia(true);
       try {
         const compressed = await compressImageFileToDataUrl(file, {
-          maxWidth: 960,
+          maxWidth: 720,
           maxHeight: 720,
-          maxLength: SCHEMA_LIMITS.POST_IMAGE_MAX - 1000,
+          maxLength: 78000,
         });
         clearSelectedVideo();
         setImageUrl(compressed);
@@ -229,6 +245,7 @@ export function PostComposer({
       setPollChoices(['', '']);
       setShowFeelingPicker(false);
       setShowLocationInput(false);
+      setShowVideoLinkInput(false);
       closeModal();
     } catch (err) {
       setPostError(
@@ -534,6 +551,42 @@ export function PostComposer({
                 </div>
               )}
 
+              {/* Video Link / Reel Helper */}
+              {showVideoLinkInput && (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Video className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                      <span>{t.videoLinkAction}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => mediaInputRef.current?.click()}
+                      className="text-xs font-semibold text-[#1877F2] hover:underline cursor-pointer"
+                    >
+                      {t.videoFromDevice}
+                    </button>
+                  </div>
+                  <input
+                    type="url"
+                    value={videoUrl}
+                    onChange={(e) => {
+                      setSelectedVideoFile(null);
+                      setLocalVideoPreviewUrl('');
+                      setImageUrl('');
+                      setBgStyle('none');
+                      setVideoUrl(e.target.value);
+                    }}
+                    maxLength={SCHEMA_LIMITS.URL_MAX}
+                    placeholder={t.videoUrlPlaceholder}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#1877F2]"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t.videoStorageTip}
+                  </p>
+                </div>
+              )}
+
               {/* Photo Preview */}
               {imageUrl && (
                 <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800">
@@ -664,11 +717,28 @@ export function PostComposer({
                 <button
                   type="button"
                   onClick={() => {
+                    const next = !showVideoLinkInput;
+                    setShowVideoLinkInput(next);
+                    if (next) {
+                      setPollOpen(false);
+                      setBgStyle('none');
+                    }
+                  }}
+                  className="w-full min-h-[46px] px-3 flex items-center gap-3.5 text-left text-[15px] font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/60 rounded-lg cursor-pointer transition-colors"
+                >
+                  <Video className="w-5 h-5 text-violet-600 dark:text-violet-400 shrink-0" />
+                  <span>{t.videoLinkAction}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     const next = !pollOpen;
                     setPollOpen(next);
                     if (next) {
                       setImageUrl('');
                       clearSelectedVideo();
+                      setShowVideoLinkInput(false);
                       setBgStyle('none');
                     }
                   }}

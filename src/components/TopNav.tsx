@@ -19,7 +19,7 @@ import type { AppNotification, LanguageCode, NavTab, PublicProfile } from '../ty
 import { Avatar, VerifiedBadge } from './MediaPrimitives';
 import { PWAInstallButton } from './PWAControls';
 
-type PaintedNavId = 'feed' | 'friends' | 'groups' | 'messages' | 'tools';
+type PaintedNavId = 'feed' | 'friends' | 'videos' | 'messages' | 'tools';
 
 function PaintedNavIcon({
   id,
@@ -96,8 +96,8 @@ function PaintedNavIcon({
     );
   }
 
-  if (id === 'groups') {
-    const gradId = `nav-grp-${uid}`;
+  if (id === 'videos') {
+    const gradId = `nav-vid-${uid}`;
     return (
       <svg
         viewBox="0 0 28 28"
@@ -107,20 +107,18 @@ function PaintedNavIcon({
       >
         <defs>
           <linearGradient id={gradId} x1="3" y1="3" x2="25" y2="25" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#A78BFA" />
-            <stop offset="100%" stopColor="#6D28D9" />
+            <stop offset="0%" stopColor="#EC4899" />
+            <stop offset="55%" stopColor="#8B5CF6" />
+            <stop offset="100%" stopColor="#1877F2" />
           </linearGradient>
         </defs>
-        <circle cx="14" cy="14" r="11.5" fill={`url(#${gradId})`} />
-        <circle cx="14" cy="10.5" r="2.7" fill="#FFFFFF" />
+        <rect x="2.8" y="4" width="22.4" height="20" rx="5.5" fill={`url(#${gradId})`} />
+        <path d="M2.8 9.2H25.2" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1.4" />
+        <path d="M9 4.2L7.2 9.2M14.8 4.2L13 9.2M20.6 4.2L18.8 9.2" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="1.4" strokeLinecap="round" />
         <path
-          d="M9.4 20.6C9.4 17.9 11.4 16 14 16C16.6 16 18.6 17.9 18.6 20.6H9.4Z"
+          d="M12.1 12.2C11.5 11.85 10.8 12.28 10.8 12.96V19.24C10.8 19.92 11.5 20.35 12.1 20L17.6 16.86C18.2 16.52 18.2 15.68 17.6 15.34L12.1 12.2Z"
           fill="#FFFFFF"
         />
-        <circle cx="8.3" cy="12" r="1.9" fill="#EDE9FE" />
-        <path d="M5.6 19.6C5.7 17.8 7 16.5 8.8 16.3C8.2 17.4 7.9 18.5 7.9 19.6H5.6Z" fill="#EDE9FE" />
-        <circle cx="19.7" cy="12" r="1.9" fill="#EDE9FE" />
-        <path d="M22.4 19.6H20.1C20.1 18.5 19.8 17.4 19.2 16.3C21 16.5 22.3 17.8 22.4 19.6Z" fill="#EDE9FE" />
       </svg>
     );
   }
@@ -255,6 +253,7 @@ export function TopNav({
 
   const isToolSubTab =
     activeTab === 'tools' ||
+    activeTab === 'groups' ||
     activeTab === 'monetize' ||
     activeTab === 'market' ||
     activeTab === 'services' ||
@@ -270,7 +269,7 @@ export function TopNav({
   }[] = [
     { id: 'feed', label: t.navHome },
     { id: 'friends', label: t.navFriends, count: pendingRequestsCount },
-    { id: 'groups', label: t.navGroups },
+    { id: 'videos', label: t.navVideos },
     { id: 'messages', label: t.navMessages },
     { id: 'tools', label: t.navTools, activeMatch: isToolSubTab },
   ];
@@ -589,7 +588,7 @@ export function TopNav({
         </div>
       </header>
 
-      {/* Fixed Bottom Mobile Navigation Bar (Home, Friends, Groups, Messages, Tools) */}
+      {/* Fixed Bottom Mobile Navigation Bar (Home, Friends, Videos, Messages, Tools) */}
       <nav
         aria-label="Mobile Navigation"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#181F29]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(15,23,42,0.06)]"

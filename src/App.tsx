@@ -4,6 +4,7 @@ import {
   BadgeDollarSign,
   Briefcase,
   CalendarDays,
+  Clapperboard,
   Flag,
   Grid3x3,
   Home,
@@ -110,6 +111,9 @@ const ProfileView = lazy(() =>
 const ToolsHubView = lazy(() =>
   import('./components/ToolsHubView').then((m) => ({ default: m.ToolsHubView }))
 );
+const VideosView = lazy(() =>
+  import('./components/VideosView').then((m) => ({ default: m.VideosView }))
+);
 
 const VALID_LANGUAGES: LanguageCode[] = ['en', 'ha', 'yo', 'ig', 'hi', 'fr', 'es', 'pt'];
 const LANG_STORAGE_KEY = 'allinone_lang';
@@ -196,6 +200,7 @@ function AllInOneApp() {
   const [feedFilter, setFeedFilter] = useState<'all' | 'photos' | 'mine'>('all');
   const [visiblePostsLimit, setVisiblePostsLimit] = useState<number>(15);
   const [composerOpenSignal, setComposerOpenSignal] = useState(0);
+  const [composerVideoSignal, setComposerVideoSignal] = useState(0);
   const [seedDone, setSeedDone] = useState<boolean>(true);
   const [seedingFeed, setSeedingFeed] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
@@ -523,6 +528,11 @@ function AllInOneApp() {
     setComposerOpenSignal((n) => n + 1);
   };
 
+  const handleOpenVideoComposer = () => {
+    navigate(INITIAL_ROUTE);
+    setComposerVideoSignal((n) => n + 1);
+  };
+
   const pendingIncoming = useMemo(() => {
     if (!currentProfile) return [];
     return friendships.filter(
@@ -752,6 +762,22 @@ function AllInOneApp() {
                 >
                   <Home className="w-4 h-4 shrink-0" />
                   <span>{t.navHome}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('videos')}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Clapperboard className="w-4 h-4 shrink-0 text-violet-600 dark:text-violet-400" />
+                    <span>{t.navVideos}</span>
+                  </span>
+                  {posts.some((p) => Boolean(p.videoUrl?.trim())) && (
+                    <span className="text-xs font-semibold text-slate-400 tabular-nums">
+                      {posts.filter((p) => Boolean(p.videoUrl?.trim())).length}
+                    </span>
+                  )}
                 </button>
 
                 <button
@@ -1089,6 +1115,8 @@ function AllInOneApp() {
                 inputRef={composerRef}
                 openSignal={composerOpenSignal}
                 onOpenSignalConsumed={() => setComposerOpenSignal(0)}
+                openVideoSignal={composerVideoSignal}
+                onOpenVideoSignalConsumed={() => setComposerVideoSignal(0)}
               />
 
               <StoriesReel
@@ -1354,6 +1382,18 @@ function AllInOneApp() {
             onRemoveFriendship={removeFriendship}
             onStartMessage={handleStartMessage}
             onOpenProfile={handleOpenProfile}
+          />
+        )}
+
+        {activeTab === 'videos' && (
+          <VideosView
+            currentUser={currentProfile}
+            profiles={profiles}
+            posts={posts}
+            isAdmin={isAdmin}
+            language={language}
+            onOpenProfile={handleOpenProfile}
+            onOpenVideoComposer={handleOpenVideoComposer}
           />
         )}
 

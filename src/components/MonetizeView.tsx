@@ -159,6 +159,140 @@ export function MonetizeView({
     subscriptionsEnabled,
   ].filter(Boolean).length;
 
+  interface ProgramCriterion {
+    label: string;
+    current: number;
+    target: number;
+  }
+
+  interface ProgramConfig {
+    key: ToolKey;
+    stage: number;
+    title: string;
+    description: string;
+    icon: typeof Star;
+    accent: string;
+    enabled: boolean;
+    criteria: ProgramCriterion[];
+    nextTierHint?: string;
+  }
+
+  const programs: ProgramConfig[] = [
+    {
+      key: 'starsEnabled',
+      stage: 1,
+      title: t.starsTitle,
+      description: t.starsDesc,
+      icon: Star,
+      accent: 'text-amber-600 dark:text-amber-400 bg-amber-500/12',
+      enabled: starsEnabled,
+      criteria: [
+        { label: t.criteriaPostsLabel, current: metrics.postsCount, target: 15 },
+        { label: t.criteriaFriendsLabel, current: metrics.friendsCount, target: 10 },
+        { label: t.criteriaEngagementLabel, current: metrics.totalEngagement, target: 500 },
+      ],
+    },
+    {
+      key: 'reelsAdsEnabled',
+      stage: 2,
+      title: t.reelsAdsTitle,
+      description: t.reelsAdsDesc,
+      icon: Film,
+      accent: 'text-rose-600 dark:text-rose-400 bg-rose-500/12',
+      enabled: reelsAdsEnabled,
+      criteria: [
+        { label: t.criteriaPostsLabel, current: metrics.postsCount, target: 25 },
+        {
+          label: t.criteriaVideosStoriesLabel,
+          current: metrics.videoPostsCount + metrics.storiesCount,
+          target: 10,
+        },
+        { label: t.criteriaEngagementLabel, current: metrics.totalEngagement, target: 2000 },
+        { label: t.criteriaFriendsLabel, current: metrics.friendsCount, target: 15 },
+      ],
+    },
+    {
+      key: 'bonusEnabled',
+      stage: 3,
+      title: t.bonusTitle,
+      description: t.bonusDesc,
+      icon: Sparkles,
+      accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12',
+      enabled: bonusEnabled,
+      criteria: [
+        { label: t.criteriaPostsLabel, current: metrics.postsCount, target: 35 },
+        { label: t.criteriaEngagementLabel, current: metrics.totalEngagement, target: 5000 },
+        { label: t.criteriaFriendsLabel, current: metrics.friendsCount, target: 25 },
+      ],
+      nextTierHint:
+        metrics.postsCount >= 75 && metrics.totalEngagement >= 25000 && metrics.friendsCount >= 50
+          ? `${t.eliteTierLabel}: ${metrics.postsCount}/150 ${t.criteriaPostsLabel} · ${metrics.totalEngagement.toLocaleString()}/75,000 ${t.criteriaEngagementLabel}`
+          : `${t.tier2BonusLabel}: ${metrics.postsCount}/75 ${t.criteriaPostsLabel} · ${metrics.totalEngagement.toLocaleString()}/25,000 ${t.criteriaEngagementLabel} · ${metrics.friendsCount}/50 ${t.criteriaFriendsLabel}`,
+    },
+    {
+      key: 'inStreamAdsEnabled',
+      stage: 4,
+      title: t.inStreamAdsTitle,
+      description: t.inStreamAdsDesc,
+      icon: Video,
+      accent: 'text-[#1877F2] bg-[#1877F2]/12',
+      enabled: inStreamAdsEnabled,
+      criteria: [
+        { label: t.criteriaPostsLabel, current: metrics.postsCount, target: 50 },
+        { label: t.criteriaVideoPostsLabel, current: metrics.videoPostsCount, target: 15 },
+        { label: t.criteriaEngagementLabel, current: metrics.totalEngagement, target: 12000 },
+        { label: t.criteriaFriendsLabel, current: metrics.friendsCount, target: 35 },
+      ],
+    },
+    {
+      key: 'subscriptionsEnabled',
+      stage: 5,
+      title: t.subscriptionsTitle,
+      description: t.subscriptionsDesc,
+      icon: Crown,
+      accent: 'text-purple-600 dark:text-purple-400 bg-purple-500/12',
+      enabled: subscriptionsEnabled,
+      criteria: [
+        { label: t.criteriaPostsLabel, current: metrics.postsCount, target: 80 },
+        { label: t.criteriaEngagementLabel, current: metrics.totalEngagement, target: 30000 },
+        { label: t.criteriaFriendsLabel, current: metrics.friendsCount, target: 60 },
+      ],
+    },
+  ];
+
+  const eligibleStagesCount = programs.filter((p) =>
+    p.criteria.every((c) => c.current >= c.target)
+  ).length;
+
+  const creatorTier = useMemo(() => {
+    if (eligibleStagesCount >= 5) {
+      return {
+        label: t.levelPartner,
+        multiplier: 2.0,
+        nextTarget: `${t.eliteTierLabel}: 150 ${t.criteriaPostsLabel} · 75,000 ${t.criteriaEngagementLabel}`,
+      };
+    }
+    if (eligibleStagesCount >= 3) {
+      return {
+        label: t.levelPro,
+        multiplier: 1.5,
+        nextTarget: `80 ${t.criteriaPostsLabel} · 30,000 ${t.criteriaEngagementLabel} · 60 ${t.criteriaFriendsLabel}`,
+      };
+    }
+    if (eligibleStagesCount >= 1) {
+      return {
+        label: t.levelPublisher,
+        multiplier: 1.25,
+        nextTarget: `35 ${t.criteriaPostsLabel} · 5,000 ${t.criteriaEngagementLabel} · 25 ${t.criteriaFriendsLabel}`,
+      };
+    }
+    return {
+      label: t.levelRising,
+      multiplier: 1.0,
+      nextTarget: `15 ${t.criteriaPostsLabel} · 500 ${t.criteriaEngagementLabel} · 10 ${t.criteriaFriendsLabel}`,
+    };
+  }, [eligibleStagesCount, t]);
+
   const financials = useMemo(() => {
     const starsEarnedNgn = metrics.totalStars * NGN_PER_STAR;
     const engagementBaseNgn =
@@ -169,7 +303,8 @@ export function MonetizeView({
               metrics.postsCount * 150 +
               metrics.storiesCount * 100 +
               metrics.friendsCount * 80) *
-              (activeProgramsCount * 0.35)
+              (activeProgramsCount * 0.3) *
+              creatorTier.multiplier
           );
     const totalEarnedNgn = starsEarnedNgn + engagementBaseNgn;
 
@@ -190,7 +325,7 @@ export function MonetizeView({
       lockedOrPaid: convert(lockedOrPaidNgn),
       availableBalance: convert(availableNgn),
     };
-  }, [activeProgramsCount, metrics, payoutRequests, currency]);
+  }, [activeProgramsCount, metrics, payoutRequests, currency, creatorTier.multiplier]);
 
   const formatMoney = (amount: number, targetCurrency: PayoutCurrency = currency) => {
     try {
@@ -332,94 +467,6 @@ export function MonetizeView({
     }
   };
 
-  const programs: {
-    key: ToolKey;
-    title: string;
-    description: string;
-    icon: typeof Star;
-    accent: string;
-    enabled: boolean;
-    progressPct: number;
-    milestoneText: string;
-  }[] = [
-    {
-      key: 'starsEnabled',
-      title: t.starsTitle,
-      description: t.starsDesc,
-      icon: Star,
-      accent: 'text-amber-600 dark:text-amber-400 bg-amber-500/12',
-      enabled: starsEnabled,
-      progressPct: Math.min(
-        100,
-        Math.round(((Math.min(metrics.postsCount, 2) + Math.min(metrics.friendsCount, 1)) / 3) * 100)
-      ),
-      milestoneText: `${metrics.postsCount}/2 ${t.criteriaPostsLabel} · ${metrics.friendsCount}/1 ${t.criteriaFriendsLabel}`,
-    },
-    {
-      key: 'reelsAdsEnabled',
-      title: t.reelsAdsTitle,
-      description: t.reelsAdsDesc,
-      icon: Film,
-      accent: 'text-rose-600 dark:text-rose-400 bg-rose-500/12',
-      enabled: reelsAdsEnabled,
-      progressPct: Math.min(
-        100,
-        Math.round(
-          ((Math.min(metrics.videoPostsCount + metrics.storiesCount, 2) / 2) * 50) +
-            ((Math.min(metrics.totalEngagement, 50) / 50) * 50)
-        )
-      ),
-      milestoneText: `${metrics.videoPostsCount + metrics.storiesCount}/2 Reels/Stories · ${metrics.totalEngagement}/50 ${t.criteriaEngagementLabel}`,
-    },
-    {
-      key: 'inStreamAdsEnabled',
-      title: t.inStreamAdsTitle,
-      description: t.inStreamAdsDesc,
-      icon: Video,
-      accent: 'text-[#1877F2] bg-[#1877F2]/12',
-      enabled: inStreamAdsEnabled,
-      progressPct: Math.min(
-        100,
-        Math.round(
-          ((Math.min(metrics.postsCount, 5) / 5) * 40) +
-            ((Math.min(metrics.totalEngagement, 500) / 500) * 60)
-        )
-      ),
-      milestoneText: `${metrics.postsCount}/5 ${t.criteriaPostsLabel} · ${metrics.totalEngagement}/500 ${t.criteriaEngagementLabel}`,
-    },
-    {
-      key: 'bonusEnabled',
-      title: t.bonusTitle,
-      description: t.bonusDesc,
-      icon: Sparkles,
-      accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12',
-      enabled: bonusEnabled,
-      progressPct: Math.min(
-        100,
-        Math.round(
-          ((Math.min(metrics.postsCount, 3) / 3) * 40) +
-            ((Math.min(metrics.totalEngagement, 200) / 200) * 60)
-        )
-      ),
-      milestoneText: `${metrics.postsCount}/3 ${t.criteriaPostsLabel} · ${metrics.totalEngagement}/200 ${t.criteriaEngagementLabel}`,
-    },
-    {
-      key: 'subscriptionsEnabled',
-      title: t.subscriptionsTitle,
-      description: t.subscriptionsDesc,
-      icon: Crown,
-      accent: 'text-purple-600 dark:text-purple-400 bg-purple-500/12',
-      enabled: subscriptionsEnabled,
-      progressPct: Math.min(
-        100,
-        Math.round(
-          ((Math.min(metrics.friendsCount, 3) / 3) * 50) +
-            ((Math.min(metrics.totalEngagement, 300) / 300) * 50)
-        )
-      ),
-      milestoneText: `${metrics.friendsCount}/3 ${t.criteriaFriendsLabel} · ${metrics.totalEngagement}/300 ${t.criteriaEngagementLabel}`,
-    },
-  ];
 
   const getStatusDisplay = (status: PayoutRequest['status']) => {
     if (status === 'paid') {
@@ -560,7 +607,7 @@ export function MonetizeView({
         </div>
       )}
 
-      {/* Monetization Programs with Eligibility + Admin Gate */}
+      {/* Monetization Programs with Facebook-Style Strict Criteria + Creator Levels */}
       <section className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
@@ -571,7 +618,7 @@ export function MonetizeView({
               {loading && <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isAdminApproved ? t.adminApprovedStatus : t.completeMilestonesHint}
+              {isAdminApproved ? t.adminApprovedStatus : t.allCriteriaRequiredHint}
             </p>
           </div>
 
@@ -598,11 +645,40 @@ export function MonetizeView({
           )}
         </div>
 
+        {/* Creator Level Progression Banner */}
+        <div className="rounded-xl bg-gradient-to-r from-[#1877F2]/10 via-indigo-500/8 to-emerald-500/10 border border-[#1877F2]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#1877F2]">
+              {t.creatorLevelLabel}
+            </p>
+            <p className="font-display font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
+              {creatorTier.label}
+            </p>
+            <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+              {t.nextHarderStageLabel}: {creatorTier.nextTarget}
+            </p>
+          </div>
+          <div className="shrink-0 text-left sm:text-right">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {t.bonusMultiplierLabel}
+            </p>
+            <p className="font-display font-extrabold text-xl text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {creatorTier.multiplier.toFixed(2)}x
+            </p>
+          </div>
+        </div>
+
         <div className="space-y-3">
           {programs.map((item) => {
             const Icon = item.icon;
             const busy = togglingKey === item.key;
-            const isEligible = item.progressPct >= 100;
+            const isEligible = item.criteria.every((c) => c.current >= c.target);
+            const rawPct = Math.round(
+              (item.criteria.reduce((acc, c) => acc + Math.min(1, c.current / c.target), 0) /
+                item.criteria.length) *
+                100
+            );
+            const progressPct = isEligible ? 100 : Math.min(99, rawPct);
             const canEnable = isEligible || isAdminApproved;
             const locked = !item.enabled && !canEnable;
 
@@ -617,8 +693,11 @@ export function MonetizeView({
                   >
                     <Icon className="w-5 h-5" />
                   </div>
-                  <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                        #{item.stage}
+                      </span>
                       <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
                         {item.title}
                       </h3>
@@ -644,18 +723,52 @@ export function MonetizeView({
                     <p className="text-sm text-slate-600 dark:text-slate-300 leading-snug">
                       {item.description}
                     </p>
-                    <div className="space-y-1 pt-0.5">
+
+                    {/* Overall Progress Bar */}
+                    <div className="space-y-1">
                       <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
                             item.enabled || isEligible ? 'bg-emerald-500' : 'bg-[#1877F2]'
                           }`}
-                          style={{ width: `${item.progressPct}%` }}
+                          style={{ width: `${progressPct}%` }}
                         />
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        {item.milestoneText} ({item.progressPct}%)
-                      </p>
+
+                      {/* Strict Per-Criterion Checklist */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                        {item.criteria.map((crit) => {
+                          const met = crit.current >= crit.target;
+                          return (
+                            <div
+                              key={crit.label}
+                              className={`flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded-lg border tabular-nums ${
+                                met
+                                  ? 'bg-emerald-500/8 border-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-semibold'
+                                  : 'bg-white dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              <span className="inline-flex items-center gap-1.5 truncate">
+                                <CheckCircle2
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    met ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-600'
+                                  }`}
+                                />
+                                <span className="truncate">{crit.label}</span>
+                              </span>
+                              <span className="shrink-0 font-bold">
+                                {crit.current.toLocaleString()}/{crit.target.toLocaleString()}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {item.nextTierHint && (isEligible || item.enabled) && (
+                        <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 pt-0.5 tabular-nums">
+                          {item.nextTierHint}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

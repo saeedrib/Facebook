@@ -11,6 +11,7 @@ export type GenderOption = 'male' | 'female' | 'other' | 'unspecified';
 export type NavTab =
   | 'feed'
   | 'friends'
+  | 'videos'
   | 'tools'
   | 'pages'
   | 'groups'

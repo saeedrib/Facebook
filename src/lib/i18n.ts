@@ -380,6 +380,30 @@ export interface TranslationBundle {
   adminNotePlaceholder: string;
   monetizePendingBadge: string;
   monetizeApprovedBadge: string;
+  navVideos: string;
+  videosTitle: string;
+  videosSubtitle: string;
+  videosAllFilter: string;
+  videosReelsFilter: string;
+  videosMineFilter: string;
+  postVideoCta: string;
+  noVideosYet: string;
+  noVideosHint: string;
+  tapToLoadVideo: string;
+  videoLinkAction: string;
+  videoStorageTip: string;
+  creatorLevelLabel: string;
+  levelRising: string;
+  levelPublisher: string;
+  levelPro: string;
+  levelPartner: string;
+  nextHarderStageLabel: string;
+  bonusMultiplierLabel: string;
+  allCriteriaRequiredHint: string;
+  criteriaVideosStoriesLabel: string;
+  criteriaVideoPostsLabel: string;
+  tier2BonusLabel: string;
+  eliteTierLabel: string;
 }
 
 const en: TranslationBundle = {
@@ -745,6 +769,30 @@ const en: TranslationBundle = {
   adminNotePlaceholder: 'Optional payout note or reference...',
   monetizePendingBadge: 'Requested Review',
   monetizeApprovedBadge: 'Approved',
+  navVideos: 'Videos',
+  videosTitle: 'Videos & Reels',
+  videosSubtitle: 'Watch community videos and short phone Reels. Every video posted here also appears on Home.',
+  videosAllFilter: 'All Videos',
+  videosReelsFilter: 'Phone Reels',
+  videosMineFilter: 'My Videos',
+  postVideoCta: 'Post Video / Reel',
+  noVideosYet: 'No videos or Reels posted yet.',
+  noVideosHint: 'Upload a short video from your phone or share a video link to get started.',
+  tapToLoadVideo: 'Tap to load & play video',
+  videoLinkAction: 'Video link (YouTube / MP4)',
+  videoStorageTip: 'Short videos (<15MB) or YouTube/MP4 links load fastest and save data.',
+  creatorLevelLabel: 'Creator Level',
+  levelRising: 'Level 1 · Rising Creator',
+  levelPublisher: 'Level 2 · Active Publisher',
+  levelPro: 'Level 3 · Pro Partner',
+  levelPartner: 'Level 4 · Elite Partner',
+  nextHarderStageLabel: 'Next harder target',
+  bonusMultiplierLabel: 'Earnings Rate',
+  allCriteriaRequiredHint: 'Like Facebook Professional Mode, you must reach 100% on ALL targets below (or get Admin approval) to unlock each stage.',
+  criteriaVideosStoriesLabel: 'Videos & Stories',
+  criteriaVideoPostsLabel: 'Video Posts',
+  tier2BonusLabel: 'Tier 2 Pro Bonus Target',
+  eliteTierLabel: 'Tier 3 Elite Partner Target',
 };
 
 const ha: TranslationBundle = {
@@ -1110,6 +1158,30 @@ const ha: TranslationBundle = {
   adminNotePlaceholder: 'Rubuta bayani ko lambar biya (ba dole ba)...',
   monetizePendingBadge: 'Yana Neman Amincewa',
   monetizeApprovedBadge: 'An Amince',
+  navVideos: 'Bidiyo',
+  videosTitle: 'Bidiyo da Reels',
+  videosSubtitle: 'Kalli bidiyoyi da gajerun Reels na al’umma. Duk bidiyon da aka wallafa anan yana bayyana a Home kuma.',
+  videosAllFilter: 'Duka Bidiyo',
+  videosReelsFilter: 'Reels na Waya',
+  videosMineFilter: 'Bidiyona',
+  postVideoCta: 'Wallafa Bidiyo / Reel',
+  noVideosYet: 'Babu bidiyo ko Reel tukuna.',
+  noVideosHint: 'Ɗora gajeren bidiyo daga wayarka ko sanya link ɗin bidiyo don farawa.',
+  tapToLoadVideo: 'Danna don buɗewa da kallon bidiyo',
+  videoLinkAction: 'Link ɗin Bidiyo (YouTube / MP4)',
+  videoStorageTip: 'Gajerun bidiyo (<15MB) ko link ɗin YouTube/MP4 sun fi sauri kuma ba sa cika database.',
+  creatorLevelLabel: 'Matsayin Mai Wallafawa',
+  levelRising: 'Mataki na 1 · Mai Tasowa',
+  levelPublisher: 'Mataki na 2 · Mai Yawan Labarai',
+  levelPro: 'Mataki na 3 · Pro Partner',
+  levelPartner: 'Mataki na 4 · Babban Partner (Elite)',
+  nextHarderStageLabel: 'Gaba mai wahala',
+  bonusMultiplierLabel: 'Ƙimar Ribar Aiki',
+  allCriteriaRequiredHint: 'Kamar tsarin Facebook, dole ka cika DUK sharuɗɗan da ke ƙasa 100% (ko Admin ya amince) kafin mataki ya buɗe, sannan a buɗe maka mataki na gaba mai wahala.',
+  criteriaVideosStoriesLabel: 'Bidiyo & Stories',
+  criteriaVideoPostsLabel: 'Labaran Bidiyo',
+  tier2BonusLabel: 'Matakin Bonus na 2 (Pro)',
+  eliteTierLabel: 'Matakin Babban Partner (Elite)',
 };
 
 const yo: TranslationBundle = {
@@ -1185,6 +1257,9 @@ const yo: TranslationBundle = {
   monetizeTitle: 'Owo-ori Oluṣẹda (Monetization)',
   monetizeSubtitle: 'Jẹ owo lati awọn ifiweranṣẹ rẹ, fidio kukuru, ati atilẹyin awọn ololufẹ bii Facebook.',
   savePayoutBtn: 'Fipamọ Akọọlẹ Isanwo',
+  navVideos: 'Awọn fidio',
+  postVideoCta: 'Fi Fidio / Reel ranṣẹ',
+  tapToLoadVideo: 'Tẹ lati mu fidio ṣiṣẹ',
 };
 
 const ig: TranslationBundle = {
@@ -1260,6 +1335,9 @@ const ig: TranslationBundle = {
   monetizeTitle: 'Ịkpata Ego Onye Okike',
   monetizeSubtitle: 'Kpata ego site na ozi gị, obere vidiyo, na nkwado ndị na-akwado gị dịka Facebook.',
   savePayoutBtn: 'Chekwaa Akaụntụ Ịkwụ Ụgwọ',
+  navVideos: 'Vidio',
+  postVideoCta: 'Zipu Vidio / Reel',
+  tapToLoadVideo: 'Pịa ka ịkpọọ vidiyo',
 };
 
 const hi: TranslationBundle = {
@@ -1335,6 +1413,9 @@ const hi: TranslationBundle = {
   monetizeTitle: 'क्रिएटर मोनेटाइज़ेशन',
   monetizeSubtitle: 'Facebook की तरह अपनी पोस्ट, छोटे वीडियो, स्टोरीज़ और प्रशंसक सहायता से कमाएं।',
   savePayoutBtn: 'भुगतान खाता सहेजें',
+  navVideos: 'वीडियो',
+  postVideoCta: 'वीडियो / रील पोस्ट करें',
+  tapToLoadVideo: 'वीडियो चलाने के लिए टैप करें',
 };
 
 const fr: TranslationBundle = {
@@ -1410,6 +1491,9 @@ const fr: TranslationBundle = {
   monetizeTitle: 'Monétisation Créateur',
   monetizeSubtitle: 'Gagnez des revenus grâce à vos publications, courtes vidéos, stories et soutiens de fans.',
   savePayoutBtn: 'Enregistrer le compte de paiement',
+  navVideos: 'Vidéos',
+  postVideoCta: 'Publier Vidéo / Reel',
+  tapToLoadVideo: 'Appuyer pour lire la vidéo',
 };
 
 const es: TranslationBundle = {
@@ -1485,6 +1569,9 @@ const es: TranslationBundle = {
   monetizeTitle: 'Monetización de Creadores',
   monetizeSubtitle: 'Gana dinero con tus publicaciones, videos cortos, historias y apoyo de seguidores como en Facebook.',
   savePayoutBtn: 'Guardar cuenta de pago',
+  navVideos: 'Videos',
+  postVideoCta: 'Publicar Video / Reel',
+  tapToLoadVideo: 'Toca para reproducir el video',
 };
 
 const pt: TranslationBundle = {
@@ -1560,6 +1647,9 @@ const pt: TranslationBundle = {
   monetizeTitle: 'Monetização de Criadores',
   monetizeSubtitle: 'Ganhe com suas publicações, vídeos curtos, stories e apoio dos fãs como no Facebook.',
   savePayoutBtn: 'Salvar conta de pagamento',
+  navVideos: 'Vídeos',
+  postVideoCta: 'Publicar Vídeo / Reel',
+  tapToLoadVideo: 'Toque para carregar o vídeo',
 };
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {

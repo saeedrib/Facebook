@@ -11,6 +11,7 @@ import {
   Maximize2,
   MessageSquare,
   MoreHorizontal,
+  Play,
   Repeat2,
   Send,
   Share2,
@@ -243,10 +244,13 @@ function IframeVideoPlayer({
 function ChunkedVideoPlayer({
   uploadId,
   loadingLabel,
+  tapToLoadLabel,
 }: {
   uploadId: string;
   loadingLabel: string;
+  tapToLoadLabel: string;
 }) {
+  const [requested, setRequested] = useState(false);
   const [blobUrl, setBlobUrl] = useState<string>('');
   const [failed, setFailed] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -255,9 +259,15 @@ function ChunkedVideoPlayer({
   useAutoPauseVideo(videoRef, playerId, Boolean(blobUrl));
 
   useEffect(() => {
+    setRequested(false);
+    setBlobUrl('');
+    setFailed(false);
+  }, [uploadId]);
+
+  useEffect(() => {
+    if (!requested || blobUrl) return;
     let cancelled = false;
     setFailed(false);
-    setBlobUrl('');
     loadChunkedVideoBlobUrl(uploadId)
       .then((url) => {
         if (!cancelled) setBlobUrl(url);
@@ -268,7 +278,7 @@ function ChunkedVideoPlayer({
     return () => {
       cancelled = true;
     };
-  }, [uploadId]);
+  }, [uploadId, requested, blobUrl]);
 
   if (failed) {
     return (
@@ -279,10 +289,27 @@ function ChunkedVideoPlayer({
     );
   }
 
+  if (!requested) {
+    return (
+      <button
+        type="button"
+        onClick={() => setRequested(true)}
+        className="aspect-video w-full bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-white flex flex-col items-center justify-center gap-3 cursor-pointer group"
+      >
+        <span className="w-14 h-14 rounded-full bg-[#1877F2] group-hover:bg-[#166FE5] group-hover:scale-105 transition-all flex items-center justify-center shadow-lg">
+          <Play className="w-6 h-6 fill-white text-white ml-0.5" />
+        </span>
+        <span className="text-xs sm:text-sm font-semibold text-slate-200 px-4">
+          {tapToLoadLabel}
+        </span>
+      </button>
+    );
+  }
+
   if (!blobUrl) {
     return (
       <div className="aspect-video w-full bg-slate-950 text-slate-300 flex flex-col items-center justify-center gap-2 text-xs font-medium">
-        <Film className="w-6 h-6 text-[#1877F2]" />
+        <Film className="w-6 h-6 text-[#1877F2] animate-pulse" />
         <span>{loadingLabel}</span>
       </div>
     );
@@ -293,6 +320,7 @@ function ChunkedVideoPlayer({
       ref={videoRef}
       src={blobUrl}
       controls
+      autoPlay
       playsInline
       preload="metadata"
       onPlay={() => {
@@ -558,7 +586,7 @@ export function PostCard({
       const compressed = await compressImageFileToDataUrl(file, {
         maxWidth: 720,
         maxHeight: 720,
-        maxLength: SCHEMA_LIMITS.POST_IMAGE_MAX - 1000,
+        maxLength: 78000,
       });
       setEditImageUrl(compressed);
     } catch {
@@ -968,6 +996,7 @@ export function PostCard({
             <ChunkedVideoPlayer
               uploadId={videoInfo.uploadId}
               loadingLabel={t.loadingVideo}
+              tapToLoadLabel={t.tapToLoadVideo}
             />
           ) : (
             <DirectVideoPlayer src={videoInfo.src} />
