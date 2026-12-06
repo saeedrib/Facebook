@@ -9,6 +9,7 @@ export const GENERATED_ASSETS = {
   nigeriaPoliticsDesk: '/src/assets/images/nigeria_politics_desk_1796472688179.jpg',
   adamawaCivicHills: '/src/assets/images/adamawa_civic_hills_1796472687075.jpg',
   nelfundGuide: '/src/assets/images/nelfund_application_guide_1796472688258.jpg',
+  appPoster: '/src/assets/images/allinone_app_poster_1796560671754.jpg',
 } as const;
 
 export const GALLERY_PRESETS = [

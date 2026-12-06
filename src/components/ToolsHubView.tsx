@@ -1,20 +1,26 @@
+import { useState } from 'react';
 import {
   BadgeDollarSign,
   Briefcase,
   CalendarDays,
+  Check,
+  Download,
+  Eye,
   Flag,
   Home,
   Layers,
   MessageCircle,
+  Share2,
   Shield,
   Store,
   User as UserIcon,
   Users,
   Wrench,
 } from 'lucide-react';
+import { GENERATED_ASSETS } from '../lib/assets';
 import { TRANSLATIONS } from '../lib/i18n';
 import type { LanguageCode, NavTab, PublicProfile } from '../types';
-import { Avatar, VerifiedBadge } from './MediaPrimitives';
+import { Avatar, ImageLightbox, VerifiedBadge } from './MediaPrimitives';
 
 interface ToolsHubViewProps {
   profile: PublicProfile;
@@ -40,6 +46,62 @@ export function ToolsHubView({
   onSelectTab,
 }: ToolsHubViewProps) {
   const t = TRANSLATIONS[language];
+  const [posterOpen, setPosterOpen] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+
+  const handleDownloadPoster = async () => {
+    try {
+      const response = await fetch(GENERATED_ASSETS.appPoster);
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = 'all-in-one-poster.jpg';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    } catch {
+      const link = document.createElement('a');
+      link.href = GENERATED_ASSETS.appPoster;
+      link.download = 'all-in-one-poster.jpg';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+    setDownloaded(true);
+    setTimeout(() => setDownloaded(false), 2400);
+  };
+
+  const handleSharePoster = async () => {
+    const shareUrl = window.location.origin;
+    try {
+      if (navigator.share) {
+        const res = await fetch(GENERATED_ASSETS.appPoster);
+        const blob = await res.blob();
+        const file = new File([blob], 'all-in-one-poster.jpg', {
+          type: blob.type || 'image/jpeg',
+        });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: 'All In One',
+            text: `${t.tagline} ${shareUrl}`,
+            files: [file],
+          });
+          return;
+        }
+        await navigator.share({
+          title: 'All In One',
+          text: t.tagline,
+          url: shareUrl,
+        });
+        return;
+      }
+    } catch {
+      // User dismissed or share with file unsupported; fallback to download
+    }
+    await handleDownloadPoster();
+  };
 
   const tiles: {
     id: NavTab;
@@ -163,7 +225,7 @@ export function ToolsHubView({
         </button>
       </section>
 
-      {/* Clean 3x3 Responsive Launcher Grid */}
+      {/* Clean Responsive Launcher Grid */}
       <section className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4">
         {tiles.map((tile) => {
           const Icon = tile.icon;
@@ -191,6 +253,87 @@ export function ToolsHubView({
           );
         })}
       </section>
+
+      {/* Promotional App Poster Card */}
+      <section className="bg-white dark:bg-[#181F29] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-5">
+        <button
+          type="button"
+          onClick={() => setPosterOpen(true)}
+          aria-label={t.viewPosterBtn}
+          className="group relative w-36 sm:w-40 aspect-[3/4] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 shadow-md cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
+        >
+          <img
+            src={GENERATED_ASSETS.appPoster}
+            alt="All In One Poster"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+          />
+          <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+            <Eye className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+          </span>
+        </button>
+
+        <div className="flex-1 min-w-0 text-center sm:text-left space-y-3">
+          <div className="space-y-1">
+            <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+              {t.promoPosterTitle}
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400">
+              {t.promoPosterSubtitle}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+            <button
+              type="button"
+              onClick={() => setPosterOpen(true)}
+              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>{t.viewPosterBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleDownloadPoster()}
+              className={`px-4 py-2.5 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                downloaded
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[#1877F2] hover:bg-[#166FE5] text-white'
+              }`}
+            >
+              {downloaded ? (
+                <Check className="w-4 h-4 shrink-0" />
+              ) : (
+                <Download className="w-4 h-4 shrink-0" />
+              )}
+              <span>{downloaded ? t.posterDownloadedMsg : t.downloadPosterBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleSharePoster()}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#1877F2] text-slate-800 dark:text-slate-200 font-semibold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>{t.sharePosterBtn}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {posterOpen && (
+        <ImageLightbox
+          src={GENERATED_ASSETS.appPoster}
+          alt="All In One Poster"
+          authorName={t.brandName}
+          saveLabel={t.downloadPosterBtn}
+          savingLabel={t.savingPhoto}
+          savedLabel={t.posterDownloadedMsg}
+          closeLabel={t.close}
+          onClose={() => setPosterOpen(false)}
+        />
+      )}
     </div>
   );
 }

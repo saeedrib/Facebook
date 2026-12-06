@@ -404,6 +404,12 @@ export interface TranslationBundle {
   criteriaVideoPostsLabel: string;
   tier2BonusLabel: string;
   eliteTierLabel: string;
+  promoPosterTitle: string;
+  promoPosterSubtitle: string;
+  viewPosterBtn: string;
+  downloadPosterBtn: string;
+  sharePosterBtn: string;
+  posterDownloadedMsg: string;
 }
 
 const en: TranslationBundle = {
@@ -793,6 +799,12 @@ const en: TranslationBundle = {
   criteriaVideoPostsLabel: 'Video Posts',
   tier2BonusLabel: 'Tier 2 Pro Bonus Target',
   eliteTierLabel: 'Tier 3 Elite Partner Target',
+  promoPosterTitle: 'Official App Poster',
+  promoPosterSubtitle: 'Download or share this All In One poster on WhatsApp, Facebook, and with friends.',
+  viewPosterBtn: 'View Full Poster',
+  downloadPosterBtn: 'Download Poster',
+  sharePosterBtn: 'Share',
+  posterDownloadedMsg: 'Saved!',
 };
 
 const ha: TranslationBundle = {
@@ -1182,6 +1194,12 @@ const ha: TranslationBundle = {
   criteriaVideoPostsLabel: 'Labaran Bidiyo',
   tier2BonusLabel: 'Matakin Bonus na 2 (Pro)',
   eliteTierLabel: 'Matakin Babban Partner (Elite)',
+  promoPosterTitle: 'Postar Tallan All In One',
+  promoPosterSubtitle: 'Sauke ko raba wannan kyakkyawar postar All In One a WhatsApp, Facebook, da abokai.',
+  viewPosterBtn: 'Buɗe Poster',
+  downloadPosterBtn: 'Sauke Poster',
+  sharePosterBtn: 'Raba',
+  posterDownloadedMsg: 'An sauke!',
 };
 
 const yo: TranslationBundle = {
