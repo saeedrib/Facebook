@@ -563,9 +563,17 @@ export function AuthLanding({
 
       <footer className="w-full max-w-[1200px] mx-auto px-6 py-5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
         <span>All In One · 2026</span>
-        <span>
-          {LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.label || 'English'}
-        </span>
+        <div className="flex items-center gap-4">
+          <a
+            href="/privacy.html"
+            className="hover:text-[#1877F2] hover:underline transition-colors"
+          >
+            Privacy Policy
+          </a>
+          <span>
+            {LANGUAGE_OPTIONS.find((opt) => opt.code === language)?.label || 'English'}
+          </span>
+        </div>
       </footer>
     </div>
   );

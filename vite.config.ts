@@ -12,6 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        manifestFilename: 'manifest.json',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -21,16 +22,35 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'ALL IN ONE',
-          short_name: 'ALL IN ONE',
+          name: 'All In One',
+          short_name: 'All In One',
           description:
-            'ALL IN ONE — Connect with friends, share updates, stories, Pages, Groups, and real-time messages.',
-          theme_color: '#071B55',
-          background_color: '#071B55',
+            'All In One — Connect with friends, share Posts, Stories, Reels, Real-Time Chat, Marketplace, Jobs, Events, and Creator Monetization.',
+          theme_color: '#1877F2',
+          background_color: '#F0F2F5',
           display: 'standalone',
+          orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
           icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
             {
               src: '/icon.svg',
               sizes: 'any',
@@ -46,7 +66,7 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/assets/aistudio/**'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/__/, /^\/download/],
+          navigateFallbackDenylist: [/^\/__/, /^\/download/, /^\/privacy/],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/aistudio\/.*/i,

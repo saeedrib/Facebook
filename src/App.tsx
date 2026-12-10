@@ -24,6 +24,7 @@ import {
 import { AuthLanding } from './components/AuthLanding';
 import { DownloadPage } from './components/DownloadPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PrivacyPolicyPage } from './components/PrivacyPolicyPage';
 import { Avatar, VerifiedBadge } from './components/MediaPrimitives';
 import { PostCard } from './components/PostCard';
 import { PostComposer } from './components/PostComposer';
@@ -166,8 +167,16 @@ function isDownloadRouteUrl(): boolean {
   return new URLSearchParams(window.location.search).get('download') === '1';
 }
 
+function isPrivacyRouteUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.toLowerCase();
+  if (path === '/privacy' || path === '/privacy.html') return true;
+  return new URLSearchParams(window.location.search).get('privacy') === '1';
+}
+
 function AllInOneApp() {
   const [showDownloadPage, setShowDownloadPage] = useState<boolean>(isDownloadRouteUrl);
+  const [showPrivacyPage, setShowPrivacyPage] = useState<boolean>(isPrivacyRouteUrl);
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [currentProfile, setCurrentProfile] = useState<PublicProfile | null>(null);
@@ -623,6 +632,19 @@ function AllInOneApp() {
   const suggestedPeople = useMemo(() => {
     return otherMembers.filter((p) => !relationSet.has(p.uid)).slice(0, 4);
   }, [otherMembers, relationSet]);
+
+  if (showPrivacyPage) {
+    return (
+      <PrivacyPolicyPage
+        onBackToApp={() => {
+          setShowPrivacyPage(false);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState(null, '', '/');
+          }
+        }}
+      />
+    );
+  }
 
   if (showDownloadPage) {
     return (
