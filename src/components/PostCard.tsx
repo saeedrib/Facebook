@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { POST_BG_OPTIONS, getVideoEmbedInfo } from '../lib/assets';
+import { shareNativeContent, triggerLightHaptic } from '../lib/nativeAndroid';
 import { useBackNavigation } from '../lib/BackNavigationContext';
 import {
   addPostComment,
@@ -665,10 +666,17 @@ export function PostCard({
       const copyText = post.content
         ? `${displayAuthorName}: ${post.content}`
         : displayAuthorName;
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(copyText).catch(() => {});
+      const sharedNatively = await shareNativeContent({
+        title: 'All In One',
+        text: copyText,
+        url: window.location.href,
+        dialogTitle: 'Share post',
+      });
+      if (!sharedNatively && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(copyText + ' ' + window.location.href);
       }
-      showShareStatus(t.copiedDone);
+      await triggerLightHaptic();
+      showShareStatus(sharedNatively ? t.sharedDone : t.copiedDone);
     } catch (err) {
       setActionError(
         err instanceof Error && err.message
