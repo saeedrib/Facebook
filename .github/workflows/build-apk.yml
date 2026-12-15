@@ -45,27 +45,25 @@ jobs:
           bun run build
           bunx cap sync android
 
-      - name: Create temporary Android signing key
+      - name: Decode permanent Android signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          TEMP_PASS="$(openssl rand -hex 24)"
-          keytool -genkeypair -v \
-            -keystore android/app/release.keystore \
-            -storetype PKCS12 \
-            -storepass "$TEMP_PASS" \
-            -keypass "$TEMP_PASS" \
-            -alias allinone \
-            -keyalg RSA -keysize 2048 -validity 30 \
-            -dname "CN=All In One Temporary Build, OU=Android, O=All In One, C=NG"
-          {
-            echo "KEYSTORE_FILE=release.keystore"
-            echo "KEYSTORE_PASS=$TEMP_PASS"
-            echo "KEY_ALIAS=allinone"
-            echo "KEY_PASS=$TEMP_PASS"
-          } >> "$GITHUB_ENV"
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > android/app/release.keystore
+          test -s android/app/release.keystore
 
       - name: Build and sign release APK with Gradle
         working-directory: android
+        env:
+          KEYSTORE_FILE: app/release.keystore
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           chmod +x gradlew
@@ -81,7 +79,6 @@ jobs:
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           "$SDK_DIR/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           cp "$APK" ../All-In-One-v1.0.3.apk
-          rm -f app/release.keystore
 
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
