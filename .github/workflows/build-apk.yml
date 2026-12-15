@@ -58,14 +58,10 @@ jobs:
 
           "$BUILD_TOOLS_DIR/zipalign" -p -f -v 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 
-          : "${KEYSTORE_BASE64:?
-          GitHub Actions secret KEYSTORE_BASE64 is required}"
-          : "${KEYSTORE_PASS:?
-          GitHub Actions secret KEYSTORE_PASS is required}"
-          : "${KEY_ALIAS:?
-          GitHub Actions secret KEY_ALIAS is required}"
-          : "${KEY_PASS:?
-          GitHub Actions secret KEY_PASS is required}"
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "Required signing secrets are missing. Configure KEYSTORE_BASE64, KEYSTORE_PASS, KEY_ALIAS and KEY_PASS in Facebook repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
 
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
           KS_PASS="$KEYSTORE_PASS"
