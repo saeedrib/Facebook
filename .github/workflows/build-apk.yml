@@ -45,30 +45,32 @@ jobs:
           ./gradlew assembleRelease
 
       - name: Sign & align release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
           ALIGNED_APK="android/app/build/outputs/apk/release/app-release-aligned.apk"
-          SIGNED_APK="All-In-One-v1.0.2.apk"
+          SIGNED_APK="All-In-One-v1.0.3.apk"
 
           "$BUILD_TOOLS_DIR/zipalign" -p -f -v 4 "$UNSIGNED_APK" "$ALIGNED_APK"
 
-          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
-            KS_PASS="${{ secrets.KEYSTORE_PASS }}"
-            K_ALIAS="${{ secrets.KEY_ALIAS }}"
-            K_PASS="${{ secrets.KEY_PASS }}"
-          else
-            keytool -genkeypair -v \
-              -keystore release.keystore \
-              -alias allinone \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass AllInOneKey2026 -keypass AllInOneKey2026 \
-              -dname "CN=All In One, OU=Mobile, O=All In One, L=Abuja, S=FCT, C=NG"
-            KS_PASS="AllInOneKey2026"
-            K_ALIAS="allinone"
-            K_PASS="AllInOneKey2026"
-          fi
+          : "${KEYSTORE_BASE64:?
+          GitHub Actions secret KEYSTORE_BASE64 is required}"
+          : "${KEYSTORE_PASS:?
+          GitHub Actions secret KEYSTORE_PASS is required}"
+          : "${KEY_ALIAS:?
+          GitHub Actions secret KEY_ALIAS is required}"
+          : "${KEY_PASS:?
+          GitHub Actions secret KEY_PASS is required}"
+
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          KS_PASS="$KEYSTORE_PASS"
+          K_ALIAS="$KEY_ALIAS"
+          K_PASS="$KEY_PASS"
 
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks release.keystore \
@@ -84,6 +86,6 @@ jobs:
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: All-In-One-Android-APK
-          path: All-In-One-v1.0.2.apk
+          name: All-In-One-Android-APK-v1.0.3
+          path: All-In-One-v1.0.3.apk
           retention-days: 30
