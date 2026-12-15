@@ -18,14 +18,18 @@ android {
     }
     signingConfigs {
         release {
-            def ksPath = System.getenv("KEYSTORE_FILE") ?: "release.keystore"
-            def ksFile = file(ksPath)
-            if (ksFile.exists()) {
-                storeFile ksFile
-                storePassword System.getenv("KEYSTORE_PASS") ?: "AllInOneKey2026"
-                keyAlias System.getenv("KEY_ALIAS") ?: "allinone"
-                keyPassword System.getenv("KEY_PASS") ?: "AllInOneKey2026"
+            def ksPath = System.getenv("KEYSTORE_FILE")
+            def ksFile = ksPath ? file(ksPath) : null
+            def storePass = System.getenv("KEYSTORE_PASS")
+            def aliasName = System.getenv("KEY_ALIAS")
+            def keyPass = System.getenv("KEY_PASS")
+            if (ksFile == null || !ksFile.exists() || !storePass || !aliasName || !keyPass) {
+                throw new GradleException("Permanent Android signing secrets are missing or invalid.")
             }
+            storeFile ksFile
+            storePassword storePass
+            keyAlias aliasName
+            keyPassword keyPass
         }
     }
     buildTypes {
