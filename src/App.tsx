@@ -256,7 +256,12 @@ function AllInOneApp() {
   useEffect(() => {
     if (authReady) {
       void hideNativeSplash();
+      return;
     }
+    const fallbackTimer = window.setTimeout(() => {
+      void hideNativeSplash();
+    }, 2500);
+    return () => window.clearTimeout(fallbackTimer);
   }, [authReady]);
 
   useEffect(() => {

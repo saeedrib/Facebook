@@ -7,15 +7,9 @@
     --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
   }
 
-  html, body {
-    overscroll-behavior-y: contain;
-    overflow-x: hidden;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-  }
-
   html {
     font-size: 17px;
+    -webkit-tap-highlight-color: transparent;
   }
 
   @media (min-width: 768px) {
@@ -27,6 +21,12 @@
   body {
     font-family: var(--font-body);
     font-size: 1rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  #root {
+    overflow-x: clip;
+    min-height: 100vh;
   }
 
   h1, h2, h3, h4, .font-display {
