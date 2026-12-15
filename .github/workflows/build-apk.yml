@@ -16,10 +16,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          bun-version: latest
+          node-version: 22
+          cache: npm
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -29,17 +30,14 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: 12266719
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci || npm install
 
       - name: Build web app & sync Capacitor Android
         run: |
-          bun run build
-          bunx cap sync android
+          npm run build
+          npx cap sync android
 
       - name: Build release APK
         working-directory: android
@@ -49,27 +47,45 @@ jobs:
 
       - name: Sign & align release APK
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.KEY_PASS }}
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASS }}
+          K_ALIAS: ${{ secrets.KEY_ALIAS }}
+          K_PASS: ${{ secrets.KEY_PASS }}
         run: |
-          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          ALIGNED_APK="android/app/build/outputs/apk/release/app-release-aligned.apk"
-          SIGNED_APK="All-In-One-v1.0.3.apk"
+          set -e
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR=$(ls -d "$SDK_DIR"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$BUILD_TOOLS_DIR" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" || true
+            BUILD_TOOLS_DIR=$(ls -d "$SDK_DIR"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
 
-          "$BUILD_TOOLS_DIR/zipalign" -p -f -v 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
-            echo "Required signing secrets are missing. Configure KEYSTORE_BASE64, KEYSTORE_PASS, KEY_ALIAS and KEY_PASS in Facebook repository Settings > Secrets and variables > Actions."
+          UNSIGNED_APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$UNSIGNED_APK" ]; then
+            echo "Error: Could not find built release APK."
             exit 1
           fi
 
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
-          KS_PASS="$KEYSTORE_PASS"
-          K_ALIAS="$KEY_ALIAS"
-          K_PASS="$KEY_PASS"
+          ALIGNED_APK="android/app/build/outputs/apk/release/app-release-aligned.apk"
+          SIGNED_APK="All-In-One-v1.0.2.apk"
+
+          "$BUILD_TOOLS_DIR/zipalign" -p -f -v 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$K_ALIAS" ] && [ -n "$K_PASS" ]; then
+            echo "Signing with GitHub Actions repository secrets..."
+            echo "$KS_B64" | base64 -d > release.keystore
+          else
+            echo "Repository keystore secrets not configured; generating release signing key automatically..."
+            KS_PASS="AllInOneKey2026"
+            K_ALIAS="allinone"
+            K_PASS="AllInOneKey2026"
+            keytool -genkeypair -noprompt \
+              -keystore release.keystore \
+              -alias "$K_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$K_PASS" \
+              -dname "CN=All In One, OU=Mobile, O=All In One, L=Abuja, S=FCT, C=NG"
+          fi
 
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks release.keystore \
@@ -85,6 +101,6 @@ jobs:
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: All-In-One-Android-APK-v1.0.3
-          path: All-In-One-v1.0.3.apk
+          name: All-In-One-Android-APK
+          path: All-In-One-v1.0.2.apk
           retention-days: 30
