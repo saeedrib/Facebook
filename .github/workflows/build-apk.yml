@@ -7,20 +7,20 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -28,76 +28,64 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+          log-accepted-android-sdk-licenses: false
 
-      - name: Install dependencies
-        run: npm ci || npm install
+      - name: Install required Android SDK packages
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build web app & sync Capacitor Android
+      - name: Install dependencies from bun.lock
+        run: bun install --frozen-lockfile
+
+      - name: Build web app and sync Capacitor
         run: |
-          npm run build
-          npx cap sync android
+          bun run build
+          bunx cap sync android
 
-      - name: Prepare Android signing keystore
+      - name: Prepare permanent Android signing keystore
         env:
-          A_KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          A_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          A_K_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          A_K_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          B_KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
-          B_KS_PASS: ${{ secrets.KEYSTORE_PASS }}
-          B_K_ALIAS: ${{ secrets.KEY_ALIAS }}
-          B_K_PASS: ${{ secrets.KEY_PASS }}
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          K_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          K_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          set -e
-          KS_B64="${A_KS_B64:-$B_KS_B64}"
-          KS_PASS="${A_KS_PASS:-$B_KS_PASS}"
-          K_ALIAS="${A_K_ALIAS:-$B_K_ALIAS}"
-          K_PASS="${A_K_PASS:-$B_K_PASS}"
-          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$K_ALIAS" ] && [ -n "$K_PASS" ]; then
-            echo "Using permanent signing keystore from GitHub Secrets..."
-            printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 -d > android/app/release.keystore
-            echo "KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=$K_ALIAS" >> "$GITHUB_ENV"
-            echo "KEY_PASS=$K_PASS" >> "$GITHUB_ENV"
-          else
-            echo "No complete signing secrets found; generating release keystore automatically..."
-            keytool -genkeypair -noprompt \
-              -keystore android/app/release.keystore \
-              -alias allinone \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass AllInOneKey2026 -keypass AllInOneKey2026 \
-              -dname "CN=All In One, OU=Mobile, O=All In One, L=Abuja, S=FCT, C=NG"
-            echo "KEYSTORE_PASS=AllInOneKey2026" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=allinone" >> "$GITHUB_ENV"
-            echo "KEY_PASS=AllInOneKey2026" >> "$GITHUB_ENV"
-          fi
-
-      - name: Build & sign release APK
-        working-directory: android
-        run: |
-          set -e
-          chmod +x gradlew
-          ./gradlew assembleRelease
-
-      - name: Package APK artifact
-        run: |
-          set -e
-          rm -f android/app/release.keystore
-          BUILT_APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          if [ -z "$BUILT_APK" ]; then
-            echo "No APK found in android/app/build/outputs/apk/release"
-            ls -la android/app/build/outputs/apk/release || true
+          set -euo pipefail
+          if [ -z "${KS_B64:-}" ] || [ -z "${KS_PASS:-}" ] || [ -z "${K_ALIAS:-}" ] || [ -z "${K_PASS:-}" ]; then
+            echo "::error::Permanent signing secrets are missing. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD in repository Settings > Secrets and variables > Actions."
             exit 1
           fi
-          echo "Found signed APK: $BUILT_APK"
-          cp "$BUILT_APK" All-In-One-v1.0.3.apk
-          ls -lh All-In-One-v1.0.3.apk
+          printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 --decode > android/app/release.keystore
+          echo "KEYSTORE_FILE=release.keystore" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$K_ALIAS" >> "$GITHUB_ENV"
+          echo "KEY_PASS=$K_PASS" >> "$GITHUB_ENV"
+
+      - name: Build and sign release APK with Gradle
+        working-directory: android
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew clean assembleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            APK=$(find app/build/outputs/apk/release -maxdepth 1 -name "*.apk" | head -n 1)
+          fi
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "::error::Release APK not found."
+            exit 1
+          fi
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          "$SDK_DIR/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          cp "$APK" ../All-In-One-v1.0.3.apk
+          rm -f app/release.keystore
 
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: All-In-One-Android-APK
           path: All-In-One-v1.0.3.apk
+          if-no-files-found: error
           retention-days: 30
