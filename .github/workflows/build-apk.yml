@@ -41,15 +41,23 @@ jobs:
 
       - name: Prepare Android signing keystore
         env:
-          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.KEYSTORE_PASS }}
-          K_ALIAS: ${{ secrets.KEY_ALIAS }}
-          K_PASS: ${{ secrets.KEY_PASS }}
+          A_KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          A_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          A_K_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          A_K_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          B_KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          B_KS_PASS: ${{ secrets.KEYSTORE_PASS }}
+          B_K_ALIAS: ${{ secrets.KEY_ALIAS }}
+          B_K_PASS: ${{ secrets.KEY_PASS }}
         run: |
           set -e
+          KS_B64="${A_KS_B64:-$B_KS_B64}"
+          KS_PASS="${A_KS_PASS:-$B_KS_PASS}"
+          K_ALIAS="${A_K_ALIAS:-$B_K_ALIAS}"
+          K_PASS="${A_K_PASS:-$B_K_PASS}"
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$K_ALIAS" ] && [ -n "$K_PASS" ]; then
-            echo "Using repository signing keystore from GitHub Secrets..."
-            echo "$KS_B64" | base64 -d > android/app/release.keystore
+            echo "Using permanent signing keystore from GitHub Secrets..."
+            printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 -d > android/app/release.keystore
             echo "KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=$K_ALIAS" >> "$GITHUB_ENV"
             echo "KEY_PASS=$K_PASS" >> "$GITHUB_ENV"
