@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Download, Share2, Smartphone, X } from 'lucide-react';
 import { TRANSLATIONS } from '../lib/i18n';
+import { shareNativeContent } from '../lib/nativeAndroid';
 import {
   APK_DOWNLOAD_URL,
   getShareableAppUrl,
@@ -24,6 +25,14 @@ export function PWAInstallButton({
   const shareUrl = getShareableAppUrl();
 
   const handleShareOrCopy = async () => {
+    const sharedNatively = await shareNativeContent({
+      title: t.brandName,
+      text: t.tagline,
+      url: shareUrl,
+      dialogTitle: t.shareAppLink,
+    });
+    if (sharedNatively) return;
+
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({

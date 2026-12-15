@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.facebook_virid_eight.twa",
+      "sha256_cert_fingerprints": [
+        "E6:D3:56:BD:A6:19:3D:B8:1E:AD:0E:3E:8C:8D:D8:9D:F8:97:70:20:ED:34:CF:4A:5E:47:07:63:4F:BB:09:98"
+      ]
+    }
+  }
+]

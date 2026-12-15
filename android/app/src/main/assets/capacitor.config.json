@@ -1,0 +1,28 @@
+{
+	"appId": "app.vercel.facebook_virid_eight.twa",
+	"appName": "All In One",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 1500,
+			"launchAutoHide": false,
+			"backgroundColor": "#1877F2",
+			"androidSplashResourceName": "splash",
+			"androidScaleType": "CENTER_CROP",
+			"showSpinner": false
+		},
+		"StatusBar": {
+			"overlaysWebView": false,
+			"backgroundColor": "#1877F2",
+			"style": "DARK"
+		}
+	}
+}

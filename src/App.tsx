@@ -1,5 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   BadgeDollarSign,
   Briefcase,
@@ -67,6 +74,13 @@ import {
   updatePublicProfile,
   updateUserLanguage,
 } from './lib/firestoreService';
+import {
+  CapApp,
+  hideNativeSplash,
+  isNativeApp,
+  syncNativeStatusBar,
+  triggerLightHaptic,
+} from './lib/nativeAndroid';
 import { TRANSLATIONS } from './lib/i18n';
 import type {
   AppNotification,
@@ -236,7 +250,49 @@ function AllInOneApp() {
     } else {
       root.classList.remove('dark');
     }
+    void syncNativeStatusBar(effectiveDarkMode);
   }, [effectiveDarkMode]);
+
+  useEffect(() => {
+    if (authReady) {
+      void hideNativeSplash();
+    }
+  }, [authReady]);
+
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    getRedirectResult(auth).catch((err) => {
+      if (err instanceof Error) {
+        setAuthError(err.message);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    let removeBackListener: (() => void) | undefined;
+    CapApp.addListener('backButton', () => {
+      if (canGoBack) {
+        void triggerLightHaptic();
+        goBack(INITIAL_ROUTE);
+      } else if (activeTab !== 'feed') {
+        void triggerLightHaptic();
+        resetRoute(INITIAL_ROUTE);
+      } else {
+        void CapApp.minimizeApp();
+      }
+    })
+      .then((handle) => {
+        removeBackListener = () => {
+          void handle.remove();
+        };
+      })
+      .catch(() => {});
+
+    return () => {
+      removeBackListener?.();
+    };
+  }, [activeTab, canGoBack, goBack, resetRoute]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -372,6 +428,25 @@ function AllInOneApp() {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (
+        isNativeApp() &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment' ||
+          code === 'auth/cancelled-popup-request')
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          setAuthError(
+            redirectErr instanceof Error
+              ? redirectErr.message
+              : 'Google Sign-In failed. Please try again.'
+          );
+          return;
+        }
+      }
       setAuthError(
         err instanceof Error ? err.message : 'Google Sign-In failed. Please try again.'
       );
@@ -432,6 +507,7 @@ function AllInOneApp() {
   }, [firebaseUser, isRefreshingFeed]);
 
   const handleSelectTab = (tab: NavTab) => {
+    void triggerLightHaptic();
     if (tab === 'feed' && activeTab === 'feed') {
       navigate(INITIAL_ROUTE);
       window.scrollTo({ top: 0, behavior: 'smooth' });

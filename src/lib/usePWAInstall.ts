@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isNativeApp, Network } from './nativeAndroid';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -15,6 +16,7 @@ export function getDownloadPageUrl(): string {
 
 export function getShareableAppUrl(): string {
   if (typeof window === 'undefined') return SHARED_APP_URL;
+  if (isNativeApp()) return SHARED_APP_URL;
   const host = window.location.hostname;
   if (
     host.includes('-dev-') ||
@@ -30,14 +32,17 @@ export function getShareableAppUrl(): string {
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(isNativeApp);
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
     const isStandalone =
+      isNativeApp() ||
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsInstalled(isStandalone);
+
+    if (isNativeApp()) return;
 
     const userAgent = window.navigator.userAgent.toLowerCase();
     const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
@@ -94,9 +99,26 @@ export function useOnlineStatus() {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
+    let removeNativeListener: (() => void) | undefined;
+    if (isNativeApp()) {
+      Network.getStatus()
+        .then((status) => setIsOnline(status.connected))
+        .catch(() => {});
+      Network.addListener('networkStatusChange', (status) => {
+        setIsOnline(status.connected);
+      })
+        .then((handle) => {
+          removeNativeListener = () => {
+            void handle.remove();
+          };
+        })
+        .catch(() => {});
+    }
+
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      removeNativeListener?.();
     };
   }, []);
 
