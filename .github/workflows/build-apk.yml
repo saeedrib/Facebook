@@ -45,23 +45,24 @@ jobs:
           bun run build
           bunx cap sync android
 
-      - name: Prepare permanent Android signing keystore
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          K_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          K_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Create temporary Android signing key
         run: |
           set -euo pipefail
-          if [ -z "${KS_B64:-}" ] || [ -z "${KS_PASS:-}" ] || [ -z "${K_ALIAS:-}" ] || [ -z "${K_PASS:-}" ]; then
-            echo "::error::Permanent signing secrets are missing. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD in repository Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-          printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 --decode > android/app/release.keystore
-          echo "KEYSTORE_FILE=release.keystore" >> "$GITHUB_ENV"
-          echo "KEYSTORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
-          echo "KEY_ALIAS=$K_ALIAS" >> "$GITHUB_ENV"
-          echo "KEY_PASS=$K_PASS" >> "$GITHUB_ENV"
+          TEMP_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -v \
+            -keystore android/app/release.keystore \
+            -storetype PKCS12 \
+            -storepass "$TEMP_PASS" \
+            -keypass "$TEMP_PASS" \
+            -alias allinone \
+            -keyalg RSA -keysize 2048 -validity 30 \
+            -dname "CN=All In One Temporary Build, OU=Android, O=All In One, C=NG"
+          {
+            echo "KEYSTORE_FILE=release.keystore"
+            echo "KEYSTORE_PASS=$TEMP_PASS"
+            echo "KEY_ALIAS=allinone"
+            echo "KEY_PASS=$TEMP_PASS"
+          } >> "$GITHUB_ENV"
 
       - name: Build and sign release APK with Gradle
         working-directory: android
